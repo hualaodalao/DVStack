@@ -1,0 +1,6 @@
+# tb config 示例。dv build 为每个 config 生成独立 build/<dut>/<cfg>/，
+# defines/params 编译期自动传，plusargs 运行期由基类 cfg 对象自动加载。
+name: cfg_example
+defines:  { WIDTH: 32, MODE: 1 }
+params:   { DATA_W: 64 }
+plusargs: { FEATURE: "fp8" }

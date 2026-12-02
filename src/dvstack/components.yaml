@@ -1,0 +1,24 @@
+# 可选组件目录。用户在 dv.toml [components].load 中选择，未选的组件不拉取、不进 filelist。
+# kind: lib = 宏行为模型，需 dv sync 从 source 拉取并校验 sha256
+#       vip = 随 wheel 安装的 HDL，filelist 为 package 内路径，无需拉取
+# version/url/sha256 由开发者随设计团队 release 更新。
+
+components:
+  - name: lib.sram_model
+    kind: lib
+    version: "TBD"
+    source: "TBD"        # 开发者指定服务器 artifact 地址
+    sha256: "TBD"
+    filelist: sram_model.f
+
+  - name: lib.cell
+    kind: lib
+    version: "TBD"
+    source: "TBD"
+    sha256: "TBD"
+    filelist: cell_model.f
+
+  - name: vip.axi
+    kind: vip
+    version: "0.1.0"
+    filelist: hdl/vip/axi/axi.f

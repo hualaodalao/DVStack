@@ -1,0 +1,5 @@
+# 可选：依赖的其他 design 仓库，dv 递归导入。ref 以顶层 dv.toml 为准，冲突报错。
+deps:
+  - name: common
+    url: "git@…/common.git"
+    ref: "v1.3.0"

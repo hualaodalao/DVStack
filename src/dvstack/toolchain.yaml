@@ -1,0 +1,23 @@
+# DvStack 规定的工具版本。格式由 DvStack 规定，version 值由开发者按现场环境填写。
+# dv 启动时按 check 命令校验本机：不一致 warn，--strict 下报错。
+# role: signoff = 签核用，缺失阻断；local = 无签核仿真器时跑通流程；缺省 = 普通依赖。
+# optional: true 的工具缺失只告警。
+
+simulators:
+  vcs:       {version: "TBD",  check: "vcs -ID", role: signoff}
+  xrun:      {version: "TBD",  check: "xrun -version", optional: true}
+  verilator: {version: "5.050", check: "verilator --version", role: local}
+
+waveform:
+  verdi:     {version: "TBD",   check: "verdi -version", optional: true}
+  surfer:    {version: "0.7.0", check: "surfer --version", optional: true}
+
+python:
+  version: ">=3.11"
+  check: "python3 --version"
+
+# 可选组：不用 formal 流程时不校验。当前 S9 以 sby 跑，商业 FPV 后续接入同一组。
+formal:
+  sby:        {version: "0.71", check: "sby --version", optional: true}
+  jaspergold: {version: "TBD", optional: true}
+  vcformal:   {version: "TBD", optional: true}

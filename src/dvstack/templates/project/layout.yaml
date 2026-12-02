@@ -1,0 +1,33 @@
+# user repo 目录布局。DUTNAME 在 dv init 时替换为 --dut。
+dirs:
+  - tb/DUTNAME/top
+  - tb/DUTNAME/wrappers
+  - tb/DUTNAME/configs
+  - tb/DUTNAME/agents
+  - tb/DUTNAME/env
+  - tb/soc/top
+  - tb/soc/wrappers
+  - tb/soc/configs
+  - tb/soc/agents
+  - tb/soc/env
+  - tests/DUTNAME/directed
+  - tests/DUTNAME/random
+  - tests/DUTNAME/c
+  - tests/DUTNAME/formal
+  - c_cases/DUTNAME/common
+  - c_cases/DUTNAME/golden
+  - c_cases/DUTNAME/selftest
+  - formal
+  - testplan
+  - regress/testlists
+  - build
+  - regress/results
+  - coverage
+  - .dv
+
+files:
+  - {src: templates/project/dv.toml.tmpl, dest: dv.toml}
+  - {src: templates/project/Makefile.tmpl, dest: Makefile}
+  - {src: templates/project/_meta/gitignore.tmpl, dest: .gitignore}
+  - {src: templates/project/_meta/CONTEXT.md.tmpl, dest: .agent/CONTEXT.md}
+  - {src: templates/project/_meta/cfg_example.yaml.tmpl, dest: tb/DUTNAME/configs/cfg_example.yaml}

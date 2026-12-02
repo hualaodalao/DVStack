@@ -1,0 +1,19 @@
+# dvstack user repo 配置。schema 见 framework_spec.md §5.1。
+
+[framework]
+version = "0.1.0"
+
+[project]
+name = "$project"
+duts  = ["$dut"]
+sim   = "verilator"        # toolchain.yaml simulators 中的一项；有 VCS 时改为 "vcs"
+
+[components]
+load = []                   # 可选组件，如 ["vip.axi", "lib.sram_model"]
+
+# 顶层设计仓库，可多个；依赖仓库由各仓库 deps.yaml 递归带入。
+# dv 取 <repo>/filelists/<name>.dv.f。
+[[design]]
+name = "TODO_design_repo"
+url  = "TBD"
+ref  = "TBD"
