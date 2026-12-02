@@ -34,8 +34,9 @@ def init_project(path: str, dut: str, project: str | None = None) -> int:
     dirs, layout_files = _read_layout()
     for d in dirs:
         (root / d.replace("DUTNAME", dut)).mkdir(parents=True, exist_ok=True)
+    mapping = {"project": project, "dut": dut, "DUT": dut.upper()}
     for f in layout_files:
-        _render(f["src"], root / f["dest"].replace("DUTNAME", dut), {"project": project, "dut": dut})
+        _render(f["src"], root / f["dest"].replace("DUTNAME", dut), mapping)
 
     print(f"initialized {root} (project={project}, dut={dut})")
     return 0

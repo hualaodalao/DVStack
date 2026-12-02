@@ -1,0 +1,81 @@
+# testcase 编写规范
+
+> 前提：UVM 骨架（`hdl/uvm_lib`）在 S3 落地；本文的类名/hook 以 spec §6 为准。
+
+---
+
+## 1. 文件与目录
+
+- 路径：`tests/<dut>/<kind-dir>/<case>.sv`，kind-dir：`directed` / `random` / `c` / `formal`
+- 文件名 = case 名 = `<dut>_tp<nn>_<mm>_<kind>_<idx>`，例如 `workerbee_tp01_01_rand_01.sv`
+- 一个文件一个 test 类（UVM case）；formal 文件一组 property
+- `tests/` 下只放 case；公共 sequence、ref model、scoreboard 放 `tb/<dut>/env/`
+
+---
+
+## 2. UVM case 结构（dir / rand）
+
+```systemverilog
+class workerbee_tp01_01_rand_01 extends dvstack_base_test;   // 必须继承 dvstack_base_test
+  `uvm_component_utils(workerbee_tp01_01_rand_01)
+
+  function new(string name = "workerbee_tp01_01_rand_01", uvm_component parent = null);
+    super.new(name, parent);
+  endfunction
+
+  // hook：只在这里建 env 与设 config，不覆盖 build_phase
+  virtual function void build_env();
+    env = workerbee_env::type_id::create("env", this);
+  endfunction
+
+  virtual function void set_config();
+    cfg = workerbee_env_cfg::type_id::create("cfg");
+    cfg.mode = cfg_t'(...);             // 从 dv 传入的 +DV_CFG 加载后的 cfg 对象派生
+  endfunction
+
+  virtual task run_phase(uvm_phase phase);   // dvstack_base_test 允许的唯一 run 钩子
+    my_sequence seq = my_sequence::type_id::create("seq");
+    seq.start(env.vseqr);                 // 经 virtual sequencer 启动
+  endtask
+endclass
+```
+
+硬规则：
+1. test 继承 `dvstack_base_test`，env 继承 `dvstack_base_env`，sequence 继承 `dvstack_base_sequence`。
+2. 不在 case 里写 `+plusarg` 字面量、`` `宏 ``、参数；config 由 dv 传入，经 cfg 对象读取。
+3. sequence 经 `env.vseqr` 启动，不直接 `start` 到 agent sequencer。
+4. 每个 case 必须有自检路径：scoreboard 自动比对或 case 内显式检查；最终由基类输出 `DV_RESULT` 行。
+5. 不写硬编码路径；波形/日志位置由 dv 决定。
+
+---
+
+## 3. 四类 case 的要点
+
+| kind | 适用 | 结构 | 自检 |
+|---|---|---|---|
+| dir（directed） | 边界、特定序列、寄存器 | 固定 sequence，无随机 | scoreboard + 显式断言 |
+| rand（constrained-random） | 收敛、覆盖 | `uvm_do_with`/随机 sequence；seed 由 dv 传 | scoreboard + 覆盖率 |
+| c（C-driven） | 软件/集成、算法对照 | C golden 经 DPI-C 供 scoreboard；自检查 C 测试经状态寄存器回报 | C 测试 PASS/FAIL 寄存器 + 联合 scoreboard |
+| formal | 控制逻辑、连接性 | property（immediate assertion 起步） | sby proof/CEX |
+
+C golden 骨架放 `c_cases/<dut>/golden/`，自检查 C 测试放 `c_cases/<dut>/selftest/<case>/`，公共头放 `c_cases/<dut>/common/`。
+
+---
+
+## 4. 覆盖率登记
+
+- covergroup 命名 `cg_<dut>_tp<nn>_<mm>`，在 `dvstack_coverage_base` 子类中定义，`sample()` 由 monitor 触发。
+- 在 testplan 对应 testpoint 的 `coverage:` 下列出要用的 coverpoint，如 `cg_workerbee_tp01_01.burst_len`；S8 按名字对账。
+- 没有 coverage 的 testpoint 必须有 scoreboard 检查，否则 review 不通过。
+
+---
+
+## 5. 登记流程
+
+1. 新 case 文件按 §1 命名。
+2. 在 `testplan/<dut>_testplan.yaml` 对应 testpoint 的 `cases:` 加名字，kind 必须在 `method` 中。
+3. `dv testplan check` 通过。
+4. 加入 `regress/testlists/<dut>_<tier>.yaml`（带 `tp` 字段）。
+5. 跑 `dv run -t <case>`，确认日志末尾 `DV_RESULT: ... STATUS=PASS`。
+
+模板：`dv init` 会生成一个 random case 示例；其他 kind 的骨架在 framework `templates/testcase/`。

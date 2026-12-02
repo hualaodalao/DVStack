@@ -1,0 +1,25 @@
+// C-driven case 骨架：C golden 经 DPI-C 供 scoreboard 比对，或自检查 C 测试。
+// C 源码放 c_cases/<dut>/golden/ 或 c_cases/<dut>/selftest/<case>/。
+`ifndef ${DUT}_TP01_03_C_01_SV
+`define ${DUT}_TP01_03_C_01_SV
+
+class ${dut}_tp01_03_c_01 extends dvstack_base_test;
+  `uvm_component_utils(${dut}_tp01_03_c_01)
+
+  function new(string name = "${dut}_tp01_03_c_01", uvm_component parent = null);
+    super.new(name, parent);
+  endfunction
+
+  virtual function void build_env();
+    // TODO: scoreboard 接 C golden（DPI-C import）
+  endfunction
+
+  virtual function void set_config();
+    // TODO
+  endfunction
+
+  virtual task run_test_sequence(uvm_phase phase);
+    // TODO: 驱动激励 → 读状态寄存器 PASS/FAIL
+  endtask
+endclass
+`endif

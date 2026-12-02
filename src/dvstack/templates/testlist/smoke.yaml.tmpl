@@ -1,0 +1,7 @@
+# smoke 回归：每个 testpoint 至少 1 个 case，seed 1。schema 见 framework_spec.md §12。
+dut: ${dut}
+tier: smoke
+defaults: {configs: all, seeds: 1}
+tests:
+  - test: ${dut}_tp01_01_rand_01
+    tp: TP-${dut}-01.01

@@ -1,0 +1,21 @@
+// formal property 骨架：文件名 = <dut>_tp<nn>_<mm>_formal_<idx>.sv
+// 当前以 immediate assertion 起步（sby 兼容）；完整并发 SVA 待商业 FPV。
+// 属性文件 bind 到 DUT，由 S9 流程读取。
+`ifndef ${DUT}_TP01_04_FORMAL_01_SV
+`define ${DUT}_TP01_04_FORMAL_01_SV
+
+module ${dut}_tp01_04_formal_01 (
+  input logic clk,
+  input logic rst_n
+  // TODO: DUT 内部信号
+);
+  // 示例：连接性 —— 复位后请求必须在 N 周期内被应答
+  always @(posedge clk) begin
+    if (!rst_n) begin
+      // 复位状态合法
+    end else begin
+      // TODO: assert ( ...)
+    end
+  end
+endmodule
+`endif

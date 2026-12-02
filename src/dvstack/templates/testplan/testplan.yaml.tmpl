@@ -1,0 +1,25 @@
+# testplan —— ${dut}。唯一真源；`dv testplan check` 校验，`dv testplan md` 渲染。
+# schema 见 framework_spec.md §12。
+dut: ${dut}
+version: 0.1
+features:
+  - id: F1
+    name: 示例 feature（替换为 spec 中的 feature 名）
+    desc: 一句话说明该 feature 做什么。
+    testpoints:
+      - id: TP-${dut}-01.01
+        desc: 示例 testpoint（替换为要验证的性质）
+        priority: P0                  # P0 签核必需 | P1 重要 | P2 补充
+        method: [rand]                # dir | rand | c | formal，主方法一个
+        cases: [${dut}_tp01_01_rand_01]
+        coverage: []                   # 如 [cg_${dut}_tp01_01.burst_len]
+        configs: all                  # all 或 [cfg_wide, cfg_narrow]
+        status: draft                 # draft | reviewed | passing | covered | signed
+      - id: TP-${dut}-01.02
+        desc: 示例 testpoint 2（directed）
+        priority: P1
+        method: [dir]
+        cases: []                     # 登记 case 前此 testpoint 暂无 case，check 只告警
+        coverage: []
+        configs: all
+        status: draft

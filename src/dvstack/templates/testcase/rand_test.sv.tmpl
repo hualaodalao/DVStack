@@ -1,0 +1,25 @@
+// random case 骨架：文件名 = case 名 = <dut>_tp<nn>_<mm>_<kind>_<idx>
+// 规范见 docs/testcase_guide.md；UVM 基类由 hdl/uvm_lib 提供（S3）。
+`ifndef ${DUT}_TP01_01_RAND_01_SV
+`define ${DUT}_TP01_01_RAND_01_SV
+
+class ${dut}_tp01_01_rand_01 extends dvstack_base_test;
+  `uvm_component_utils(${dut}_tp01_01_rand_01)
+
+  function new(string name = "${dut}_tp01_01_rand_01", uvm_component parent = null);
+    super.new(name, parent);
+  endfunction
+
+  virtual function void build_env();
+    // TODO: env = ${dut}_env::type_id::create("env", this);
+  endfunction
+
+  virtual function void set_config();
+    // TODO: cfg 由 dv 传入的 +DV_CFG 派生，不写 plusarg 字面量
+  endfunction
+
+  virtual task run_test_sequence(uvm_phase phase);
+    // TODO: seq.start(env.vseqr)
+  endtask
+endclass
+`endif

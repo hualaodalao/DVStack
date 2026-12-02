@@ -1,0 +1,372 @@
+# DvStack 验证框架规范
+
+> 状态：S2 as-built（2026-12-02）；每实现完一个 story 更新
+> 能力声明分三档：**已定义**（本文有 schema/约定）/ **已实现**（代码落地）/ **已验证**（有运行证据）。下文每项标注当前档位。
+
+---
+
+## 1. 复用什么 vs 自己写什么
+
+| 关注点 | DvStack（framework，pip wheel） | user repo（`dv init` 生成） |
+|---|---|---|
+| RTL / design 仓库 | 不含；规定 design 仓库契约（§4.3）并提供契约骨架模板 | 不拷贝 RTL；`dv.toml` 登记设计仓库，`dv sync` 导入到 `.dv/designs/` |
+| testbench 骨架 | `hdl/uvm_lib/`：base_test / base_env / base_sequence / scoreboard_base / coverage_base，hook-only 扩展 | `tb/<dut>/`：top、wrapper、env、DUT 专属 agent、config |
+| 协议 VIP | `hdl/vip/<proto>/`：可选组件，用户按需加载 | 无（通用协议一律用 framework vip） |
+| 宏行为模型 | `components.yaml` 登记，`dv sync` 拉取 | `.dv/components/`（gitignore） |
+| 工具版本 | `toolchain.yaml` 规定，`dv` 校验 | 遵守，不覆盖 |
+| 流程 | `src/dvstack/`：init / sync / lint / build / run / regress / coverage / gate | `Makefile` 薄封装转调 `dv` |
+| testcase / testplan / c_cases | 提供 schema、ID 方案、检查 | `tests/` `testplan/` `c_cases/` `regress/testlists/` 全部用户编写 |
+| 追溯链 | 提供 ID 规则与 lint | testplan ID → case → coverage 由用户仓库承载 |
+| skills / docs | `skills/` `docs/` | 无 |
+
+原则：framework 是流程与约束，不含任何 DUT 信息；user repo 不拷贝 framework 内容，通过 `dv.toml` 钉版本。
+
+---
+
+## 2. framework 仓库目录
+
+所有随包内容在 `src/dvstack/` 内（HDL/模板/YAML 作为 package data 随 wheel 安装，用 `importlib.resources` 定位）；根目录只放 docs、tests、.agent。
+
+```
+DvStack/
+├── pyproject.toml              # name dvstack, script dv；package data: hdl/** templates/** *.yaml
+├── Makefile                    # install / test / package
+├── docs/framework_spec.md      # 本 spec
+├── docs/methodology.md  testcase_guide.md  review_checklist.md
+├── tests/test_init.py          # framework 自测（unittest）
+├── .agent/CONTEXT.md           # plan-s1-repo-skeleton.md 等
+└── src/dvstack/
+    ├── __init__.py  cli.py  init.py
+    ├── toolchain.yaml          # §4.1
+    ├── components.yaml         # §4.2
+    ├── hdl/
+    │   ├── uvm_lib/README.md   # 强约束骨架（§6，S3 实现）
+    │   ├── vip/README.md       # 协议 VIP（可选组件，S3/S10）
+    │   └── rtl_wrap/README.md  # wrapper/interface/bind 模板（S4）
+    └── templates/
+        ├── project/            # user repo 脚手架（§3）：layout.yaml、dv.toml.tmpl、Makefile.tmpl、_meta/
+        ├── design/             # design 契约骨架（§4.3）：REPO.dv.f、deps.yaml、README.md
+        ├── testplan/           # testplan 模板（§12）
+        ├── testlist/           # smoke testlist 模板（§12.4）
+        └── testcase/           # dir/rand/c/formal case 骨架
+```
+
+档位：目录与打包 **已实现**（S1）；`dv --version` / `dv init` **已验证**（干净 venv 装 wheel 后生成 demo）；hdl 内容 **S3/S4**；flow/regress **S6/S7**；skills/ 待 story 认领后创建。
+
+---
+
+## 3. user repo 目录（templates/project）
+
+```
+<user_repo>/
+├── dv.toml                 # 项目配置（§5.1）
+├── dv.lock                 # dv sync 产出，提交（§5.2）
+├── Makefile                # 薄封装：make sync / build / run / regress
+├── testplan/               # <dut>_testplan.yaml（真源，§12）；dv init 自带
+├── tb/
+│   └── <dut>/
+│       ├── top/            # <dut>_top.sv、interface、clock/reset、bind
+│       ├── wrappers/      # 平铺端口 wrapper（接 rtl/）
+│       ├── configs/       # <cfg>.yaml（§7）
+│       ├── agents/<if>/   # DUT 专属 agent
+│       └── env/            # env + cfg + ref_model + scoreboard + coverage + sequences
+│   └── soc/               # SoC 级，同结构
+├── tests/<dut>/            # directed/ random/ c/ formal/，文件名见 §8
+├── c_cases/<dut>/
+│   ├── common/            # 公共头、linker/startup
+│   ├── golden/            # DPI-C golden
+│   └── selftest/<test_id>/ # 自检查 C 测试
+├── formal/                # property + .sby（S9）
+├── regress/testlists/     # <dut>_<tier>.yaml
+├── build/                 # flow 产物，gitignore
+├── regress/results/       # gitignore
+├── coverage/              # gitignore
+└── .dv/                   # dv sync 导入产物，gitignore
+    ├── components/<name>/ # 宏行为模型
+    └── designs/<repo>/    # design 仓库 checkout（§4.3）
+```
+
+档位：**已实现**（`dv init` 由 `templates/project/layout.yaml` 生成，S1）；config 文件已生成示例，flow 行为 S6。
+
+---
+
+## 4. 版本注册表
+
+### 4.1 toolchain.yaml（framework 内，已定义）
+
+范围四类：**仿真器**、**波形工具**、**Python**，外加可选的 **formal**。格式由 DvStack 规定，版本值由后续开发者按现场环境填写；`dv` 每条命令启动时校验本机，不一致 warn 或 `--strict` 阻断。
+
+```yaml
+simulators:
+  vcs:       {version: "TBD",  check: "vcs -ID", role: signoff}          # 开发者填写
+  xrun:      {version: "TBD",  check: "xrun -version", optional: true}   # 开发者填写
+  verilator: {version: "5.050", check: "verilator --version", role: local}  # 本机 bootstrap 仿真
+waveform:
+  verdi:     {version: "TBD",  check: "verdi -version", optional: true}    # 开发者填写
+  surfer:    {version: "0.7.0", check: "surfer --version", optional: true}  # 本机波形查看
+python:
+  version: ">=3.11"
+  check: "python3 --version"
+formal:                                                                  # 可选，S9 使用
+  sby:        {version: "0.71", check: "sby --version", optional: true}   # 当前可用，自带 yosys
+  jaspergold: {version: "TBD", optional: true}                             # 商业 FPV，后续接入
+  vcformal:   {version: "TBD", optional: true}
+```
+
+- `simulators` 的 `role`：`signoff`（签核用，缺失阻断）/ `local`（VCS 缺席时跑通流程）/ 缺省。`dv.toml` 的 `sim` 必须是其中一项。
+- `formal` 整组可选：不用 formal 流程时不校验；S9 当前以 sby 跑，商业工具（JasperGold/VC Formal）后续接入同一组。
+- Python 库版本由 pyproject 锁定，toolchain 只记解释器版本。不含综合工具。
+- Verilator 跑 UVM 需 `verilator/uvm` fork（S3 处理）。用户不可覆盖 toolchain。
+
+### 4.2 components.yaml（framework 内，已定义）
+
+```yaml
+components:
+  - name: lib.sram_model          # kind=lib：需 dv sync 拉取
+    kind: lib
+    version: "TBD"
+    source: "TBD"                 # 开发者指定服务器 artifact 地址，当前无
+    sha256: "TBD"
+    filelist: sram_model.f
+  - name: vip.axi                  # kind=vip：随 wheel 安装，无需拉取
+    kind: vip
+    version: "0.1.0"
+    source: bundled
+    filelist: hdl/vip/axi/axi.f
+```
+
+DvStack 发布时随设计团队 lib release 更新 lib 条目并升 framework 版本；用户升级 framework 即得新 manifest。
+
+### 4.3 design 仓库契约（已定义；只规定 filelist 与引用方式，不规定 design 内部目录/lint/cdc）
+
+每个设计 git 仓库（含 common）只需满足两条：
+
+**① 一个仓库一个 filelist，路径固定为 `filelists/<repo>.dv.f`**
+
+例：`workerbee/filelists/workerbee.dv.f`、`common/filelists/common.dv.f`。
+
+filelist 规则（`dv lint filelist` 检查，违反阻断 build）：
+1. 文件路径相对仓库根，不含绝对路径、不含 `..`
+2. 不出现指向其他仓库的 `-f`，不出现 `-pvalue`/`-parameters`（顶层参数归 dv config，§7）
+3. `+define+`/`-define`/`+incdir+`/`-v`/`-y` 允许；与 dv config 的 define 同名不同值时 `dv build` 报错，同名同值放行
+
+design 自己的综合/lint 用什么文件集不在本契约内。
+
+**② 跨仓库依赖用仓库根 `deps.yaml` 声明**（无依赖则不需要该文件）
+
+```yaml
+deps:
+  - name: common
+    url: "git@…/common.git"
+    ref: "v1.3.0"           # tag 或 commit
+```
+
+dv 侧引用：`dv.toml [design]` 登记顶层仓库（§5.1）；`dv sync` 递归解析 `deps.yaml` 克隆/切换到 `.dv/designs/<repo>/`，记录到 `dv.lock`；`dv build` 按依赖拓扑序（被依赖者在前）取各仓库 `filelists/<repo>.dv.f`，相对路径改写为绝对路径后生成 `build/<dut>/<cfg>/design.f`。design 内部如何组织目录、是否做 lint/cdc 不在本契约范围内。
+
+---
+
+## 5. 用户配置
+
+### 5.1 dv.toml（已定义）
+
+```toml
+[framework]
+version = "0.1.0"
+
+[project]
+name = "workerbee_dv"
+duts  = ["workerbee"]
+sim   = "vcs"
+
+[components]
+load = ["vip.axi", "lib.sram_model"]   # 未选的组件不拉取、不进 filelist
+
+[[design]]                              # 顶层设计仓库，可多个；依赖仓库由 deps.yaml 递归带入
+name = "workerbee"
+url  = "git@…/workerbee.git"
+ref  = "v0.4.1"                          # dv 取 filelists/<name>.dv.f
+```
+
+### 5.2 dv.lock 与 dv sync（已定义；S1 占位 / S6 实现校验逻辑）
+
+`dv sync` 做两件事：
+1. 按 `components.load` 对照 `components.yaml` 拉取 kind=lib 的组件到 `.dv/components/<name>/`，校验 sha256
+2. 按 `dv.toml [design]` 及其 `deps.yaml` 递归 clone/checkout 设计仓库到 `.dv/designs/<repo>/`，ref 以顶层 `dv.toml` 为准，依赖冲突（同一仓库不同 ref）报错
+
+解析结果写入 `dv.lock`：
+
+```toml
+[[component]]
+name = "lib.sram_model"
+version = "1.2.0"
+sha256 = "…"
+path = ".dv/components/lib.sram_model"
+
+[[design]]
+name = "workerbee"
+url  = "git@…/workerbee.git"
+ref  = "v0.4.1"
+commit = "…"
+path = ".dv/designs/workerbee"
+```
+
+不设全局缓存；删 `.dv/` 后重跑 `dv sync` 即可复现。
+
+---
+
+## 6. UVM 强约束骨架（hdl/uvm_lib，S3 实现）
+
+| 基类 | DvStack 固化职责 | 用户 hook |
+|---|---|---|
+| `dvstack_base_test` | 解析 `+DV_CFG`/`+DV_TEST`/`+DV_SEED` 加载 cfg 对象、timeout、report 汇总、覆盖率开关、输出结果行 | `build_env()` `set_config()` `run_test_sequence(phase)` |
+| `dvstack_base_env` | 组件创建顺序、config_db 分发、phase 流程 | `create_components()` `connect_extra()` |
+| `dvstack_base_sequence` / `dvstack_virtual_sequencer` | 序列基类、reset 基流程 | `body()` |
+| `dvstack_scoreboard_base` | 比对接口、mismatch 计数 | `compare()` |
+| `dvstack_coverage_base` | covergroup 基类、testplan ID 关联 | `sample()` |
+
+三层约束：① 流程方法在基类封住，用户只能实现 hook；② `dv lint` 检查所有 test/env/sequence 继承 DvStack 基类，不合规 `dv build` 拒绝；③ 结果行格式固定：
+
+```
+DV_RESULT: TEST=<test_id> CONFIG=<cfg> SEED=<seed> STATUS=<PASS|FAIL>
+```
+
+regress 只解析该行判定 pass/fail。
+
+---
+
+## 7. tb config 机制（已定义；flow 行为 S6 实现）
+
+`tb/<dut>/configs/<cfg>.yaml`：
+
+```yaml
+name: cfg_wide
+defines:  { WIDTH: 32, MODE: 1 }     # 编译期 → build/<dut>/<cfg>/defines.f
+params:   { DATA_W: 64 }             # 编译期 → -pvalue
+plusargs: { FEATURE: "fp8" }         # 运行期，基类 cfg 对象自动加载
+```
+
+- flow 为每个 config 生成独立 build 目录，避免反复重编；`dv run` 自动传 `+DV_CFG=<cfg>`，用户代码不出现宏或 plusarg 字面量。
+- 不同 config 不同 case：testlist 条目带 `configs:` 过滤（缺省=全部）：
+
+```yaml
+- test: workerbee_tp01_rand_01
+  configs: [cfg_wide, cfg_narrow]
+  seeds: 5
+  tier: nightly
+```
+
+- `dv run -t <test>` 自动选 config；`dv regress` 按 config 展开 test × config × seed。
+
+---
+
+## 8. 追溯 ID 与命名（已定义）
+
+| 对象 | 规则 | 示例 |
+|---|---|---|
+| testplan | `TP-<dut>-<nn>` | `TP-workerbee-01` |
+| testpoint | `TP-<dut>-<nn>.<mm>` | `TP-workerbee-01.02` |
+| testcase 文件 | `<dut>_<tp>_<kind>_<nn>`，kind ∈ dir/rand/c/formal | `workerbee_tp01.02_rand_01.sv` |
+| testlist | `<dut>_<tier>.yaml`，tier ∈ smoke/nightly/weekend | `workerbee_nightly.yaml` |
+| config | `cfg_<feature>` | `cfg_wide` |
+| regression run | `regress/results/<dut>_<tier>_<YYYYMMDD>_<hash>/` | `workerbee_nightly_20261202_a1b2c3/` |
+
+---
+
+## 9. 命令面（dv CLI）
+
+| 命令 | 职责 | 档位 |
+|---|---|---|
+| `dv --version` | 输出 framework 版本 | 已验证（S1） |
+| `dv init [path] --dut <name>` | 由 templates/project 生成 user repo，已存在 dv.toml 则拒绝 | 已验证（S1） |
+| `dv sync` | 拉取 components，导入 design 仓库，写 dv.lock | 占位（S1）/ S6 实现 |
+| `dv lint` | 结构检查（基类继承、ID 规则、config 引用） | S6 |
+| `dv testplan check [file]` | 校验 testplan（§12.3 规则）、孤儿 case、testlist 引用；默认 `testplan/*_testplan.yaml` | 已验证（S2） |
+| `dv testplan md [--out F] [file]` | 渲染 Markdown 视图（派生，不提交） | 已验证（S2） |
+| `dv lint filelist` | 只检查 design 仓库 `filelists/<repo>.dv.f` 契约（§4.3 三条规则） | S6 |
+| `dv build [--dut --config]` | 生成 filelist，编译 | S6 |
+| `dv run -t <test> [--config --seed]` | 自动选 config，跑单 test | S6 |
+| `dv wave` | 打开波形（verdi / surfer） | S6 |
+| `dv regress -l <testlist>` | 并行回归 + triage | S7 |
+| `dv coverage` | 合并 + testplan 关联 | S8 |
+| `dv gate` | 四项门禁 | S12 |
+
+---
+
+## 10. 新人路径（首次完成一次验证）
+
+1. `python3 -m venv .venv && .venv/bin/pip install git+ssh://…/DvStack.git@vX.Y` → `dv --version`（**已验证**：wheel 安装 + `--version`）
+2. `dv init my_dv && cd my_dv` → 编辑 `dv.toml`：duts、components、`[[design]]`（**已验证**：目录与渲染）
+3. `dv sync` → 检查 `dv.lock` 中组件与 design 仓库版本（S6）
+4. 在 `dv.toml [[design]]` 登记设计仓库，`dv lint filelist` 确认 filelist 契约；在 `tb/<dut>/wrappers/` 按 rtl_wrap 模板写平铺 wrapper（S4/S6）
+5. `tb/<dut>/configs/` 写 config，`tb/<dut>/env/` 按 §6 hook 实现 env（S3）
+6. `tests/<dut>/` 按 §8 命名写 case，在 `testplan/<dut>_testplan.yaml` 登记，`dv testplan check && dv testplan md`（**已验证**：S2）
+7. `dv lint && dv build --dut <dut>` → `dv run -t <test>` → 日志末尾查 `DV_RESULT` 行（S6）
+8. `dv regress -l <testlist>` → `regress/results/` 看 triage 报告（S7）
+
+---
+
+## 11. 变更记录
+
+| 日期 | story | 变更 |
+|---|---|---|
+| 2026-12-02 | S1 | 定稿两层模型、design 契约（`filelists/<repo>.dv.f` + `deps.yaml`）、toolchain 四组（仿真器/波形/Python/可选 formal）；framework 骨架与 `dv init` 落地并验证 |
+| 2026-12-02 | S2 | 新增 §12 testplan/testlist schema 与追溯规则；`dv testplan check/md`；方法学、testcase 规范、review checklist 三份文档 |
+
+---
+
+## 12. testplan 与追溯（已实现：S2）
+
+### 12.1 真源与派生
+
+`testplan/<dut>_testplan.yaml` 是唯一真源（人工编辑、提交、review）；`dv testplan md` 渲染的 Markdown 只给人看，不提交。`dv init` 自带模板与一个示例 random case，使新仓库 `dv testplan check` 直接通过。
+
+### 12.2 testplan schema
+
+```yaml
+dut: workerbee
+version: 0.1
+features:
+  - id: F1
+    name: AXI 写通道
+    desc: …
+    testpoints:
+      - id: TP-workerbee-01.01          # TP-<dut>-<nn>.<mm>
+        desc: 突发写 256B 对齐
+        priority: P0                     # P0 签核必需 | P1 重要 | P2 补充
+        method: [rand]                   # dir | rand | c | formal，主方法一个
+        cases: [workerbee_tp01_01_rand_01]
+        coverage: [cg_workerbee_tp01_01.burst_len]   # 可选
+        configs: all                     # all 或 [cfg_wide, cfg_narrow]
+        status: draft                    # draft | reviewed | passing | covered | signed
+```
+
+标识符对应：testpoint ID `TP-workerbee-01.01` ↔ case `workerbee_tp01_01_<kind>_<idx>` ↔ covergroup `cg_workerbee_tp01_01`。
+
+### 12.3 规则（`dv testplan check`，ERROR 阻断，WARN 提示）
+
+1. `dut` 在 `dv.toml` `project.duts` 中；feature id、testpoint id 唯一且符合格式，dut 部分一致
+2. priority / method / status 取值合法；method 非空
+3. case 名符合格式、属于本 testpoint、kind ∈ method、文件存在于 `tests/<dut>/<kind-dir>/<case>.sv`；无 case 且 method 不含 formal → WARN
+4. `coverage` 项为 `cg_<dut>_tp<nn>_<mm>[.<coverpoint>]` 且属于本 testpoint
+5. `configs` 引用的 config 存在于 `tb/<dut>/configs/`（以文件名 stem 为 id）
+6. `tests/<dut>/**/*.sv` 每个文件名符合 case 格式且已登记（否则 unrecognized / orphan）
+7. `regress/testlists/<dut>_*.yaml` 中 `test` 已登记、`tp` 存在
+
+### 12.4 testlist schema（S7 实现运行）
+
+```yaml
+dut: workerbee
+tier: smoke                              # smoke | nightly | weekend
+defaults: {configs: all, seeds: 1}
+tests:
+  - test: workerbee_tp01_01_rand_01
+    tp: TP-workerbee-01.01
+    configs: [cfg_wide]                  # 可选覆盖 defaults
+    seeds: 5
+```
+
+### 12.5 文档
+
+- `docs/methodology.md`：层级、两级复用、分层混合、追溯链、回归 tier、签核门禁概览
+- `docs/testcase_guide.md`：四类 case 结构、硬规则、覆盖率登记、登记流程
+- `docs/review_checklist.md`：testplan / env / code 三类评审清单
