@@ -1,0 +1,5 @@
+// ${dut} 接口：clk/rst_n 由 dvstack_clk_rst_if 统一提供，这里只放 DUT 自有信号。
+interface ${dut}_if ();
+  logic clk;                 // 由 top 从 clk_rst_if 引入，供 driver/monitor 采沿
+  // TODO: 按 DUT 端口声明，例如 logic [7:0] addr;
+endinterface

@@ -1,0 +1,45 @@
+// ${dut} 环境：cfg / env / 虚拟序列。只实现 dvstack 骨架的 hook，不覆盖 phase。
+// agent / driver / monitor 放 tb/${dut}/agents/，scoreboard / coverage 放 tb/${dut}/env/。
+package ${dut}_pkg;
+  import uvm_pkg::*;
+  `include "uvm_macros.svh"
+  import dvstack_pkg::*;
+
+  // tb config：字段默认值写在这里，dv 传入的 +DV_PA_<KEY> 在 apply_cfg() 里读取
+  class ${dut}_cfg extends dvstack_cfg_base;
+    // TODO: int unsigned n_items = 4;
+    `uvm_object_utils(${dut}_cfg)
+    function new(string name = "${dut}_cfg");
+      super.new(name);
+    endfunction
+    virtual function void apply_cfg();
+      // TODO: void'(dvstack_plusargs::get_cfg_int("N_ITEMS", n_items));
+    endfunction
+  endclass
+
+  class ${dut}_env extends dvstack_base_env;
+    virtual ${dut}_if vif;          // 由 test 在创建后直接赋值
+    // TODO: agent / scoreboard / coverage 句柄
+    `uvm_component_utils(${dut}_env)
+    function new(string name = "env", uvm_component parent = null);
+      super.new(name, parent);
+    endfunction
+    virtual function void create_components();
+      // TODO: 用 type_id::create 建 agent / scoreboard / coverage，并把 vif 传给 agent
+    endfunction
+    virtual function void connect_extra();
+      // TODO: 连 analysis port 到 scoreboard / coverage
+    endfunction
+  endclass
+
+  // 虚拟序列：item 序列在 agent sequencer 上启动，这里只做编排
+  class ${dut}_vseq extends dvstack_base_sequence;
+    `uvm_object_utils(${dut}_vseq)
+    function new(string name = "${dut}_vseq");
+      super.new(name);
+    endfunction
+    task body();
+      // TODO: cfg（${dut}_cfg）/ env（${dut}_env）需 cast 后使用
+    endtask
+  endclass
+endpackage

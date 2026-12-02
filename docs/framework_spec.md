@@ -33,25 +33,27 @@ DvStack/
 ├── Makefile                    # install / test / package
 ├── docs/framework_spec.md      # 本 spec
 ├── docs/methodology.md  testcase_guide.md  review_checklist.md
-├── tests/test_init.py          # framework 自测（unittest）
-├── .agent/CONTEXT.md           # plan-s1-repo-skeleton.md 等
+├── tests/                      # framework 自测（unittest）
+├── examples/minimal/           # 骨架最小可运行示例（不随 wheel 打包；S6 flow 的首个验证对象）
+├── .agent/CONTEXT.md           # plan-s1/s2/s3、spike 报告
 └── src/dvstack/
-    ├── __init__.py  cli.py  init.py
+    ├── __init__.py  cli.py  init.py  testplan.py
     ├── toolchain.yaml          # §4.1
-    ├── components.yaml         # §4.2
+    ├── components.yaml        # §4.2
     ├── hdl/
-    │   ├── uvm_lib/README.md   # 强约束骨架（§6，S3 实现）
-    │   ├── vip/README.md       # 协议 VIP（可选组件，S3/S10）
+    │   ├── uvm_lib/           # 强约束骨架（§6）：dvstack_pkg.sv、base/ agent/ scoreboard/ coverage/ vip/ clk_rst/、uvm_lib.f、README.md
+    │   ├── vip/README.md       # 协议 VIP（可选组件，S3c）
     │   └── rtl_wrap/README.md  # wrapper/interface/bind 模板（S4）
     └── templates/
         ├── project/            # user repo 脚手架（§3）：layout.yaml、dv.toml.tmpl、Makefile.tmpl、_meta/
+        ├── tb/                 # tb 脚手架：<dut>_if / _pkg / _top / <dut>_tb.f（§3）
         ├── design/             # design 契约骨架（§4.3）：REPO.dv.f、deps.yaml、README.md
         ├── testplan/           # testplan 模板（§12）
         ├── testlist/           # smoke testlist 模板（§12.4）
-        └── testcase/           # dir/rand/c/formal case 骨架
+        └── testcase/           # dir/rand/c/formal case 骨架（只实现 hook）
 ```
 
-档位：目录与打包 **已实现**（S1）；`dv --version` / `dv init` **已验证**（干净 venv 装 wheel 后生成 demo）；hdl 内容 **S3/S4**；flow/regress **S6/S7**；skills/ 待 story 认领后创建。
+档位：目录与打包 **已实现**（S1）；`dv --version` / `dv init` **已验证**（干净 venv 装 wheel 后生成 demo）；`hdl/uvm_lib` 骨架 **已实现并在 Verilator 上验证**（S3，`examples/minimal` PASS/FAIL 路径）；`rtl_wrap` **S4**；flow/regress **S6/S7**；skills/ 待 story 认领后创建。
 
 ---
 
@@ -65,11 +67,12 @@ DvStack/
 ├── testplan/               # <dut>_testplan.yaml（真源，§12）；dv init 自带
 ├── tb/
 │   └── <dut>/
-│       ├── top/            # <dut>_top.sv、interface、clock/reset、bind
+│       ├── <dut>_tb.f      # tb 文件清单（dv init 生成；dv build 合并进总 filelist）
+│       ├── top/            # <dut>_top.sv、<dut>_if.sv（dv init 生成）、clock/reset、bind
 │       ├── wrappers/      # 平铺端口 wrapper（接 rtl/）
 │       ├── configs/       # <cfg>.yaml（§7）
 │       ├── agents/<if>/   # DUT 专属 agent
-│       └── env/            # env + cfg + ref_model + scoreboard + coverage + sequences
+│       └── env/            # <dut>_pkg.sv（cfg/env/vseq，dv init 生成）+ agent/scoreboard/coverage/sequence
 │   └── soc/               # SoC 级，同结构
 ├── tests/<dut>/            # directed/ random/ c/ formal/，文件名见 §8
 ├── c_cases/<dut>/
@@ -86,7 +89,7 @@ DvStack/
     └── designs/<repo>/    # design 仓库 checkout（§4.3）
 ```
 
-档位：**已实现**（`dv init` 由 `templates/project/layout.yaml` 生成，S1）；config 文件已生成示例，flow 行为 S6。
+档位：**已实现**（`dv init` 由 `templates/project/layout.yaml` 生成，S1；tb 脚手架 if/pkg/top/filelist S3 补齐，产物在骨架上可编译可运行）；config 文件已生成示例，flow 行为 S6。
 
 ---
 
@@ -116,7 +119,7 @@ formal:                                                                  # 可�
 - `simulators` 的 `role`：`signoff`（签核用，缺失阻断）/ `local`（VCS 缺席时跑通流程）/ 缺省。`dv.toml` 的 `sim` 必须是其中一项。
 - `formal` 整组可选：不用 formal 流程时不校验；S9 当前以 sby 跑，商业工具（JasperGold/VC Formal）后续接入同一组。
 - Python 库版本由 pyproject 锁定，toolchain 只记解释器版本。不含综合工具。
-- Verilator 跑 UVM 需 `verilator/uvm` fork（S3 处理）。用户不可覆盖 toolchain。
+- Verilator 跑 UVM 需 `verilator/uvm` fork（UVM 1800.2）；源码拉到 user repo `.tools/`（gitignore，不随 wheel 分发），编译固定 `+define+UVM_NO_DPI`（S6 flow 处理，S3 已用该路径验证）。用户不可覆盖 toolchain。
 
 ### 4.2 components.yaml（framework 内，已定义）
 
@@ -214,23 +217,33 @@ path = ".dv/designs/workerbee"
 
 ---
 
-## 6. UVM 强约束骨架（hdl/uvm_lib，S3 实现）
+## 6. UVM 强约束骨架（hdl/uvm_lib，已实现：S3）
+
+hook 签名、plusarg 约定与禁止项的完整版在 `src/dvstack/hdl/uvm_lib/README.md`；最小可运行样例在 `examples/minimal/`。
 
 | 基类 | DvStack 固化职责 | 用户 hook |
 |---|---|---|
-| `dvstack_base_test` | 解析 `+DV_CFG`/`+DV_TEST`/`+DV_SEED` 加载 cfg 对象、timeout、report 汇总、覆盖率开关、输出结果行 | `build_env()` `set_config()` `run_test_sequence(phase)` |
-| `dvstack_base_env` | 组件创建顺序、config_db 分发、phase 流程 | `create_components()` `connect_extra()` |
-| `dvstack_base_sequence` / `dvstack_virtual_sequencer` | 序列基类、reset 基流程 | `body()` |
-| `dvstack_scoreboard_base` | 比对接口、mismatch 计数 | `compare()` |
-| `dvstack_coverage_base` | covergroup 基类、testplan ID 关联 | `sample()` |
+| `dvstack_cfg_base` | 读 `+DV_TEST/+DV_CFG/+DV_SEED`；`is_active`/`drain_time_ns`/`wait_rst` | `apply_cfg()`（读 `+DV_PA_<KEY>`） |
+| `dvstack_base_test` | build/run/report 流程、等复位、按 seed 重播种、`DV_RESULT` 行 + result yaml、FAIL 时 `$fatal(1)` | `create_cfg()` `set_config()` `build_env()` `run_test_sequence(phase)` |
+| `dvstack_base_env` / `dvstack_virtual_sequencer` | 建 `vseqr`、持有 `cfg` | `create_components()` `connect_extra()` |
+| `dvstack_base_sequence` | `pre_start()` 取 `env`/`cfg` | `body()` |
+| `dvstack_agent_base #(REQ,RSP)` | active/passive、连 sequencer↔driver | `create_monitor()` `create_sequencer()` `create_driver()` |
+| `dvstack_driver_base` / `dvstack_monitor_base` | get/item_done 循环；analysis port | `drive_item()` / `observe()` |
+| `dvstack_scoreboard_base #(T)` | `exp_imp`/`act_imp`、期望队列、in-order 比对、mismatch 计入 `dvstack_metrics` | `compare()` `item_str()` |
+| `dvstack_coverage_base #(T)` | `uvm_subscriber` 接口 | `sample()` |
+| `dvstack_vip_adapter #(VIP_TXN, DV_TXN)` | 三方 tx 转出 `ap` | `convert()` |
 
-三层约束：① 流程方法在基类封住，用户只能实现 hook；② `dv lint` 检查所有 test/env/sequence 继承 DvStack 基类，不合规 `dv build` 拒绝；③ 结果行格式固定：
+三层约束：① 流程方法在基类封住（不用 `final`，Verilator 不支持；基类 fail-loud：`build_env()` 未给 `env` 赋值则 build_phase 立即 `UVM_FATAL`），用户只实现 hook；② `dv lint`（S6）检查所有 test/env/sequence 继承 DvStack 基类、不覆盖 phase，不合规 `dv build` 拒绝；③ 结果行格式固定：
 
 ```
 DV_RESULT: TEST=<test_id> CONFIG=<cfg> SEED=<seed> STATUS=<PASS|FAIL>
 ```
 
-regress 只解析该行判定 pass/fail。
+`STATUS=FAIL` 条件：`UVM_ERROR + UVM_FATAL > 0` 或 `dvstack_metrics::mismatches > 0`。`+DV_RESULT_FILE` 指定路径时同时写 yaml（test/config/seed/status/compared/mismatches/uvm_errors），regress 只解析该行判定 pass/fail。
+
+传递约定：cfg / vif 用显式句柄（`env.cfg = cfg`、`agt.vif = vif`、`denv.vif = vif`），漏传立即 fatal；config_db 只用于 top → test 的 vif 分发（scope 固定 `"uvm_test_top"`，key 精确名 `clk_rst_vif` / `vif`）。`dvstack_metrics` 为静态类（一次仿真一个总结果）。
+
+仿真器约束（Verilator 冒烟路径，spike 结论见 `.agent/spike-verilator-uvm.md`）：固定 `+define+UVM_NO_DPI`，不用 `uvm_hdl_*` backdoor；virtual interface 不与 `null` 比较；`` `uvm_analysis_imp_decl `` 放 package scope；功能覆盖率只在 VCS 采集。三方 VIP 接入方式见 README；RAL 与 VIP 导入流程分别由 S3b / S3c 实现。
 
 ---
 
@@ -265,7 +278,7 @@ plusargs: { FEATURE: "fp8" }         # 运行期，基类 cfg 对象自动加载
 |---|---|---|
 | testplan | `TP-<dut>-<nn>` | `TP-workerbee-01` |
 | testpoint | `TP-<dut>-<nn>.<mm>` | `TP-workerbee-01.02` |
-| testcase 文件 | `<dut>_<tp>_<kind>_<nn>`，kind ∈ dir/rand/c/formal | `workerbee_tp01.02_rand_01.sv` |
+| testcase 文件 | `<dut>_tp<nn>_<mm>_<kind>_<idx>`，kind ∈ dir/rand/c/formal | `workerbee_tp01_02_rand_01.sv` |
 | testlist | `<dut>_<tier>.yaml`，tier ∈ smoke/nightly/weekend | `workerbee_nightly.yaml` |
 | config | `cfg_<feature>` | `cfg_wide` |
 | regression run | `regress/results/<dut>_<tier>_<YYYYMMDD>_<hash>/` | `workerbee_nightly_20261202_a1b2c3/` |
@@ -311,6 +324,7 @@ plusargs: { FEATURE: "fp8" }         # 运行期，基类 cfg 对象自动加载
 |---|---|---|
 | 2026-12-02 | S1 | 定稿两层模型、design 契约（`filelists/<repo>.dv.f` + `deps.yaml`）、toolchain 四组（仿真器/波形/Python/可选 formal）；framework 骨架与 `dv init` 落地并验证 |
 | 2026-12-02 | S2 | 新增 §12 testplan/testlist schema 与追溯规则；`dv testplan check/md`；方法学、testcase 规范、review checklist 三份文档 |
+| 2026-12-02 | S3 | §6 更新为 as-built（hook 签名、`+DV_PA_<KEY>`、`DV_RESULT` 判定与 yaml、显式句柄传递、Verilator 约束）；§2/§3 补 `examples/minimal/`、`templates/tb/`、`<dut>_tb.f`；§8 修正 case 文件名示例；RAL / 协议 VIP 导入拆为 S3b / S3c |
 
 ---
 

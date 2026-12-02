@@ -31,6 +31,10 @@ files:
   - {src: templates/project/_meta/gitignore.tmpl, dest: .gitignore}
   - {src: templates/project/_meta/CONTEXT.md.tmpl, dest: .agent/CONTEXT.md}
   - {src: templates/project/_meta/cfg_example.yaml.tmpl, dest: tb/DUTNAME/configs/cfg_example.yaml}
+  - {src: templates/tb/if.sv.tmpl, dest: tb/DUTNAME/top/DUTNAME_if.sv}
+  - {src: templates/tb/pkg.sv.tmpl, dest: tb/DUTNAME/env/DUTNAME_pkg.sv}
+  - {src: templates/tb/top.sv.tmpl, dest: tb/DUTNAME/top/DUTNAME_top.sv}
+  - {src: templates/tb/filelist.f.tmpl, dest: tb/DUTNAME/DUTNAME_tb.f}
   - {src: templates/testplan/testplan.yaml.tmpl, dest: testplan/DUTNAME_testplan.yaml}
   - {src: templates/testlist/smoke.yaml.tmpl, dest: regress/testlists/DUTNAME_smoke.yaml}
   - {src: templates/testcase/rand_test.sv.tmpl, dest: tests/DUTNAME/random/DUTNAME_tp01_01_rand_01.sv}

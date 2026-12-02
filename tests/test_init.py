@@ -29,6 +29,13 @@ class InitTest(unittest.TestCase):
         self.assertIn('name = "demo_dv"', toml)
         self.assertIn('duts  = ["workerbee"]', toml)
         self.assertTrue((self.root / "tb/workerbee/configs/cfg_example.yaml").is_file())
+        for f in ["top/workerbee_if.sv", "top/workerbee_top.sv", "env/workerbee_pkg.sv", "workerbee_tb.f"]:
+            self.assertTrue((self.root / "tb/workerbee" / f).is_file(), f)
+        pkg = (self.root / "tb/workerbee/env/workerbee_pkg.sv").read_text()
+        self.assertIn("class workerbee_env extends dvstack_base_env", pkg)
+        self.assertNotIn("$dut", pkg)
+        case = (self.root / "tests/workerbee/random/workerbee_tp01_01_rand_01.sv").read_text()
+        self.assertIn("virtual function dvstack_cfg_base create_cfg()", case)
         self.assertTrue((self.root / ".gitignore").is_file())
         self.assertTrue((self.root / ".agent/CONTEXT.md").is_file())
         mk = (self.root / "Makefile").read_text()

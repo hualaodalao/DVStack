@@ -1,0 +1,5 @@
+# tb config 示例：N_WRITES 经 dv 以 +DV_PA_N_WRITES 传入，demo_cfg.apply_cfg() 读取。
+name: cfg_example
+defines:  {}
+params:   {}
+plusargs: { N_WRITES: 6 }

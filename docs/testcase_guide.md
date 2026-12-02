@@ -1,6 +1,6 @@
 # testcase 编写规范
 
-> 前提：UVM 骨架（`hdl/uvm_lib`）在 S3 落地；本文的类名/hook 以 spec §6 为准。
+> 前提：UVM 骨架（`hdl/uvm_lib`）已落地（S3）；本文的类名/hook 以 spec §6 与 `hdl/uvm_lib/README.md` 为准。
 
 ---
 
@@ -16,6 +16,11 @@
 ## 2. UVM case 结构（dir / rand）
 
 ```systemverilog
+import uvm_pkg::*;
+`include "uvm_macros.svh"
+import dvstack_pkg::*;
+import workerbee_pkg::*;
+
 class workerbee_tp01_01_rand_01 extends dvstack_base_test;   // 必须继承 dvstack_base_test
   `uvm_component_utils(workerbee_tp01_01_rand_01)
 
@@ -23,26 +28,33 @@ class workerbee_tp01_01_rand_01 extends dvstack_base_test;   // 必须继承 dvs
     super.new(name, parent);
   endfunction
 
-  // hook：只在这里建 env 与设 config，不覆盖 build_phase
+  // hook：返回 DUT 的 cfg（继承 dvstack_cfg_base），基类负责 load()
+  virtual function dvstack_cfg_base create_cfg();
+    return workerbee_cfg::type_id::create("cfg");
+  endfunction
+
+  // hook：只在这里建 env，不覆盖 build_phase；vif 由 top 经 config_db 下发（scope uvm_test_top，精确 key）
   virtual function void build_env();
-    env = workerbee_env::type_id::create("env", this);
+    workerbee_env denv;
+    virtual workerbee_if vif;
+    if (!uvm_config_db #(virtual workerbee_if)::get(this, "", "vif", vif)) `uvm_fatal("WB", "no vif")
+    denv = workerbee_env::type_id::create("env", this);
+    denv.vif = vif;
+    env = denv;
   endfunction
 
-  virtual function void set_config();
-    cfg = workerbee_env_cfg::type_id::create("cfg");
-    cfg.mode = cfg_t'(...);             // 从 dv 传入的 +DV_CFG 加载后的 cfg 对象派生
-  endfunction
-
-  virtual task run_phase(uvm_phase phase);   // dvstack_base_test 允许的唯一 run 钩子
-    my_sequence seq = my_sequence::type_id::create("seq");
+  // hook：dvstack_base_test 允许的唯一 run 钩子（复位已释放后调用，objection 由基类管）
+  virtual task run_test_sequence(uvm_phase phase);
+    my_vseq seq = my_vseq::type_id::create("seq");
     seq.start(env.vseqr);                 // 经 virtual sequencer 启动
   endtask
 endclass
 ```
 
 硬规则：
-1. test 继承 `dvstack_base_test`，env 继承 `dvstack_base_env`，sequence 继承 `dvstack_base_sequence`。
-2. 不在 case 里写 `+plusarg` 字面量、`` `宏 ``、参数；config 由 dv 传入，经 cfg 对象读取。
+1. test 继承 `dvstack_base_test`，env 继承 `dvstack_base_env`，虚拟序列继承 `dvstack_base_sequence`。
+2. 不覆盖 phase 方法；不直接调 `run_test()`、`$finish`、`$fatal`。
+3. 不在 case 里写 `+plusarg` 字面量、`` `宏 ``、参数；config 由 dv 传入，tb config 的 `plusargs:` 在 cfg 类的 `apply_cfg()` 里经 `dvstack_plusargs::get_cfg_int/str` 读取。
 3. sequence 经 `env.vseqr` 启动，不直接 `start` 到 agent sequencer。
 4. 每个 case 必须有自检路径：scoreboard 自动比对或 case 内显式检查；最终由基类输出 `DV_RESULT` 行。
 5. 不写硬编码路径；波形/日志位置由 dv 决定。

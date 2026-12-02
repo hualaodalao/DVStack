@@ -1,0 +1,23 @@
+dut: demo
+version: 0.1
+features:
+  - id: F1
+    name: 寄存器写读
+    desc: 行为级寄存器 slave 的写入与读回一致性
+    testpoints:
+      - id: TP-demo-01.01
+        desc: 写入值与下一拍读回值一致（定向 + 随机）
+        priority: P0
+        method: [dir, rand]
+        cases: [demo_tp01_01_dir_01, demo_tp01_01_rand_01]
+        coverage: [cg_demo_tp01_01.cp_addr, cg_demo_tp01_01.cp_rdata_match]
+        configs: all
+        status: passing
+      - id: TP-demo-01.02
+        desc: scoreboard mismatch 时判 FAIL 且退出码非 0（negative case）
+        priority: P1
+        method: [dir]
+        cases: [demo_tp01_02_dir_01]
+        coverage: []
+        configs: all
+        status: passing

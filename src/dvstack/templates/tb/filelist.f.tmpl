@@ -1,0 +1,6 @@
+// ${dut} tb 文件清单。dv build 在其前面自动加入 uvm_pkg 与 hdl/uvm_lib/uvm_lib.f，在其后面加入 RTL 与 case 文件。
+// 路径相对 tb/${dut}/。
++incdir+top
+top/${dut}_if.sv
+env/${dut}_pkg.sv
+top/${dut}_top.sv

@@ -1,7 +1,12 @@
 // random case 骨架：文件名 = case 名 = <dut>_tp<nn>_<mm>_<kind>_<idx>
-// 规范见 docs/testcase_guide.md；UVM 基类由 hdl/uvm_lib 提供（S3）。
+// 规范见 docs/testcase_guide.md；UVM 基类由 hdl/uvm_lib 提供，只实现 hook、不覆盖 phase。
 `ifndef ${DUT}_TP01_01_RAND_01_SV
 `define ${DUT}_TP01_01_RAND_01_SV
+
+import uvm_pkg::*;
+`include "uvm_macros.svh"
+import dvstack_pkg::*;
+import ${dut}_pkg::*;
 
 class ${dut}_tp01_01_rand_01 extends dvstack_base_test;
   `uvm_component_utils(${dut}_tp01_01_rand_01)
@@ -10,16 +15,22 @@ class ${dut}_tp01_01_rand_01 extends dvstack_base_test;
     super.new(name, parent);
   endfunction
 
-  virtual function void build_env();
-    // TODO: env = ${dut}_env::type_id::create("env", this);
+  virtual function dvstack_cfg_base create_cfg();
+    return ${dut}_cfg::type_id::create("cfg");
   endfunction
 
-  virtual function void set_config();
-    // TODO: cfg 由 dv 传入的 +DV_CFG 派生，不写 plusarg 字面量
+  virtual function void build_env();
+    ${dut}_env denv;
+    virtual ${dut}_if vif;
+    if (!uvm_config_db #(virtual ${dut}_if)::get(this, "", "vif", vif)) `uvm_fatal("DV", "no vif")
+    denv = ${dut}_env::type_id::create("env", this);
+    denv.vif = vif;
+    env = denv;
   endfunction
 
   virtual task run_test_sequence(uvm_phase phase);
-    // TODO: seq.start(env.vseqr)
+    ${dut}_vseq seq = ${dut}_vseq::type_id::create("seq");
+    seq.start(env.vseqr);
   endtask
 endclass
 `endif

@@ -1,0 +1,11 @@
+# examples/minimal 的最小 dv.toml，供 `dv testplan check` 识别 dut。
+[framework]
+version = "0.1.0"
+
+[project]
+name = "demo_dv"
+duts  = ["demo"]
+sim   = "verilator"
+
+[components]
+load = []

@@ -1,0 +1,10 @@
+# smoke 回归。注意 demo_tp01_02_dir_01 是 negative case，预期 FAIL。
+dut: demo
+tier: smoke
+defaults: {configs: all, seeds: 1}
+tests:
+  - test: demo_tp01_01_dir_01
+    tp: TP-demo-01.01
+  - test: demo_tp01_01_rand_01
+    tp: TP-demo-01.01
+    seeds: 3

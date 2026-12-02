@@ -4,3 +4,7 @@ dist/
 *.egg-info/
 __pycache__/
 .pytest_cache/
+.tools/
+**/regress/results/
+**/coverage/
+**/.dv/
