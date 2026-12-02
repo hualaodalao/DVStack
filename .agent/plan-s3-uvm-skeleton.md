@@ -13,7 +13,7 @@
 | T1 | 验证载体 | **Verilator 5.050 + `verilator/uvm` fork（UVM 1800.2）**；先做 spike，跑通 factory/config_db/sequence/analysis/covergroup 五项再写骨架 | 只写代码不验证，等 VCS | **spike 结论 GO**（`.agent/spike-verilator-uvm.md`）：factory/config_db（含通配/层级）/sequence/analysis/randomize 通过；`final` 方法不支持；covergroup 不采集；DPI 路径不可用，固定 `UVM_NO_DPI` |
 | T2 | 范围 | **只做骨架**：base_test / base_env / base_sequence / virtual_sequencer / scoreboard_base / coverage_base / agent_base / clk_rst / top 模板 + **三方 VIP 接入接口** | 主计划 S3 含 RAL + 协议 VIP | **已定**：RAL → S3b，只支持 SystemRDL；协议 VIP 导入 → 独立 story，骨架只留接口（§2.3） |
 | T3 | hook 封闭机制 | **修订**：不用 `final`（Verilator 不支持）。基类 phase 流程 fail-loud：`build_env()` 未赋 `env` → build_phase 立即 `UVM_FATAL`；结构封闭由 `dv lint`（S6）检查"不覆盖 phase 方法" | `final` 方法 | 本机只能靠 lint 兜底；VCS 上可选加 `final`（用 `ifdef` 不做，保持两套路径同源） |
-| T4 | 跨组件指标 | `dvstack_pkg` 内静态类 `dvstack_metrics`（error/mismatch 计数），scoreboard 计 mismatch，base_test 据此判 PASS/FAIL | config_db 传句柄 | 静态类。理由：指标是"一次仿真一个总结果"，无需隔离；config_db 漏接会导致 mismatch 不计数而误判 PASS。cfg 对象**不走 config_db**：test 建好后 `env.cfg = cfg`、agent/sequence 从父组件取——漏传立即 fatal，而 config_db 漏配只静默得到默认值（**as-built**；spike 第 10 项证实 `UVM_NO_DPI` 下 config_db 通配/层级查找本身可用，显式句柄是 fail-loud 的选择而非仿真器限制） |
+| T4 | 跨组件指标 | **已定（用户确认）**：`dvstack_pkg` 内静态类 `dvstack_metrics`（error/mismatch 计数），scoreboard 计 mismatch，base_test 据此判 PASS/FAIL | config_db 传句柄 | 静态类。理由：指标是"一次仿真一个总结果"，无需隔离；config_db 漏接会导致 mismatch 不计数而误判 PASS。cfg 对象**不走 config_db**：test 建好后 `env.cfg = cfg`、agent/sequence 从父组件取——漏传立即 fatal，而 config_db 漏配只静默得到默认值（**as-built**；spike 第 10 项证实 `UVM_NO_DPI` 下 config_db 通配/层级查找本身可用，显式句柄是 fail-loud 的选择而非仿真器限制） |
 
 ---
 
