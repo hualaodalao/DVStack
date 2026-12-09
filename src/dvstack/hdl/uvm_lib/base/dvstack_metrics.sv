@@ -2,6 +2,8 @@
 class dvstack_metrics;
   static int unsigned mismatches = 0;
   static int unsigned compared = 0;
+  // base_test 判完 PASS/FAIL 后写退出码；-1 表示没跑到 report_phase，退出路径按仿真器默认处理
+  static int exit_status = -1;
 
   static function void inc_mismatch(string id = "");
     mismatches++;

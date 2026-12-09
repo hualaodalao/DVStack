@@ -12,8 +12,8 @@
 | `dvstack_base_env` | 建 `vseqr`、持有 `cfg` | `create_components()` `connect_extra()` |
 | `dvstack_base_sequence` | `pre_start()` 取 `env`/`cfg` | `body()` |
 | `dvstack_agent_base #(REQ,RSP)` | active/passive 决定建不建 sequencer/driver；连 `seq_item_port` | `create_monitor()` `create_sequencer()` `create_driver()` |
-| `dvstack_driver_base #(REQ,RSP)` | `get_next_item` → `item_done` 循环 | `drive_item(REQ)` |
-| `dvstack_monitor_base #(T)` | `ap`（analysis port）写出 | `observe(output T)`（无事务时置 `null`） |
+| `dvstack_driver_base #(REQ,RSP)` | `get_next_item` → `item_done` 循环 | `drive_item(REQ)` `build_extra()` |
+| `dvstack_monitor_base #(T)` | `ap`（analysis port）写出 | `observe(output T)`（无事务时置 `null`）`build_extra()` |
 | `dvstack_scoreboard_base #(T)` | `exp_imp`/`act_imp`、期望队列、in-order 比对、mismatch 计数 | `compare(exp, act)` `item_str(T)` |
 | `dvstack_coverage_base #(T)` | `uvm_subscriber` 接口 | `sample(T)` |
 | `dvstack_vip_adapter #(VIP_TXN, DV_TXN)` | 三方 tx → `ap` | `convert(VIP_TXN)` |
@@ -38,6 +38,7 @@ virtual function dvstack_driver_base #(REQ, RSP) create_driver();
 // driver / monitor
 virtual task drive_item(REQ item);
 virtual task observe(output T t);
+virtual function void build_extra();                         // build 期初始化（建 analysis port、$cast cfg），不覆盖 phase
 // scoreboard / coverage / vip
 virtual function bit compare(T expected, T actual);
 virtual function string item_str(T t);
@@ -54,7 +55,8 @@ run_phase            raise objection → 等 clk_rst_vif.rst_n（cfg.wait_rst）
 report_phase         STATUS = (UVM_ERROR+FATAL == 0 && dvstack_metrics::mismatches == 0) ? PASS : FAIL
                      打印 "DV_RESULT: TEST=<id> CONFIG=<cfg> SEED=<s> STATUS=<PASS|FAIL>"
                      +DV_RESULT_FILE 指定路径时写 yaml（test/config/seed/status/compared/mismatches/uvm_errors）
-                     FAIL 则 $fatal(1)，退出码非 0
+                     写 dvstack_metrics::exit_status（0/1）；FAIL 则 $fatal(1)，退出码非 0
+                     Verilator 下 dv build 生成的 dvstack_exit.sv 在 final 块按 exit_status 直接退出
 ```
 
 ## plusarg 约定（用户 tb 不写字面量）
@@ -67,14 +69,14 @@ report_phase         STATUS = (UVM_ERROR+FATAL == 0 && dvstack_metrics::mismatch
 | `+DV_RESULT_FILE` | dv run | `dvstack_base_test::report_phase` |
 | `+DV_PA_<KEY>` | tb config yaml 的 `plusargs:` | 用户 `apply_cfg()` 经 `dvstack_plusargs::get_cfg_int/str("KEY", v)` |
 
-## 硬约束（`dv lint`，S6 检查）
+## 硬约束（`dv lint` 检查，ERROR 阻断 `dv build`）
 
-1. test / env / sequence / agent / scoreboard / coverage 必须继承对应 `dvstack_*` 基类。
-2. 不覆盖 phase 方法（`build_phase`/`run_phase`/...），只实现 hook；不直接调 `uvm_root`、`run_test()`、`$finish`、`$fatal`。
-3. tb 里不写 plusarg / 宏字面量，参数经 cfg 对象。
+1. test / env / sequence / agent / scoreboard / coverage 必须继承对应 `dvstack_*` 基类；`tests/<dut>/{directed,random,c}/` 每个文件恰好一个类、类名 = 文件名、直接或经另一个 test 继承 `dvstack_base_test`。
+2. 不覆盖 phase 方法（`build_phase`/`run_phase`/...），只实现 hook；不直接调 `uvm_root`、`run_test()`（只在 `tb/<dut>/top/<dut>_top.sv`）、`$finish`、`$fatal`。
+3. tb 里不写 plusarg / 宏字面量（`$value$plusargs` / `$test$plusargs`），参数经 cfg 对象。
 4. 序列经 `env.vseqr` 启动；agent 的 active/passive 由 `cfg.is_active` 决定。
 5. covergroup 命名 `cg_<dut>_tp<nn>_<mm>`；功能覆盖率只在 VCS 采集（Verilator 不采集）。
-6. cfg / vif 用显式句柄传递（`env.cfg = cfg`、`agt.vif = vif`）；config_db 只用于 top → test 的 vif 分发，scope 固定 `"uvm_test_top"`、key 精确名。
+6. cfg / vif 用显式句柄传递（`env.cfg = cfg`、`agt.vif = vif`）；config_db 只用于 top → test 的 vif 分发，scope 固定 `"uvm_test_top"`、key 精确名、不用通配。
 
 ## 本机 Verilator 限制（代码里必须遵守）
 
@@ -93,4 +95,4 @@ report_phase         STATUS = (UVM_ERROR+FATAL == 0 && dvstack_metrics::mismatch
 
 ## filelist
 
-`uvm_lib.f` 路径相对 `hdl/uvm_lib/`；`dv build`（S6）生成带绝对路径的合并 filelist（uvm_pkg → uvm_lib → `<dut>_tb.f` → RTL → case）。
+`uvm_lib.f` 路径相对 `hdl/uvm_lib/`；`dv build` 生成带绝对路径的合并 filelist `build/<dut>/<cfg>/files.f`，顺序固定：uvm_pkg → uvm_lib → components → design → `<dut>_tb.f` → tests → 波形 bind 模块 → 退出 bind 模块（仅 Verilator）。

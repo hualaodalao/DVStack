@@ -65,6 +65,7 @@ class dvstack_base_test extends uvm_test;
         $fclose(fd);
       end
     end
+    dvstack_metrics::exit_status = ok ? 0 : 1;
     if (!ok) begin
       $fatal(1, "DV_RESULT: STATUS=FAIL");
     end

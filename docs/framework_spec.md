@@ -38,6 +38,7 @@ DvStack/
 ├── .agent/CONTEXT.md           # plan-s1/s2/s3、spike 报告
 └── src/dvstack/
     ├── __init__.py  cli.py  init.py  testplan.py
+    ├── flow/                    # S6：config / toolchain / sync / lint / filelist / build / run + backends/
     ├── toolchain.yaml          # §4.1
     ├── components.yaml        # §4.2
     ├── hdl/
@@ -53,7 +54,7 @@ DvStack/
         └── testcase/           # dir/rand/c/formal case 骨架（只实现 hook）
 ```
 
-档位：目录与打包 **已实现**（S1）；`dv --version` / `dv init` **已验证**（干净 venv 装 wheel 后生成 demo）；`hdl/uvm_lib` 骨架 **已实现并在 Verilator 上验证**（S3，`examples/minimal` PASS/FAIL 路径）；`rtl_wrap` **S4**；flow/regress **S6/S7**；skills/ 待 story 认领后创建。
+档位：目录与打包 **已实现**（S1）；`dv --version` / `dv init` **已验证**（干净 venv 装 wheel 后生成 demo）；`hdl/uvm_lib` 骨架 **已实现并在 Verilator 上验证**（S3，`examples/minimal` PASS/FAIL 路径）；`flow/`（sync/lint/build/run/wave）**已实现并在 Verilator 上验证**（S6；VCS backend 命令已实现但**未验证**）；`rtl_wrap` **S4**；regress **S7**；skills/ 待 story 认领后创建。
 
 ---
 
@@ -97,7 +98,9 @@ DvStack/
 
 ### 4.1 toolchain.yaml（framework 内，已定义）
 
-范围四类：**仿真器**、**波形工具**、**Python**，外加可选的 **formal**。格式由 DvStack 规定，版本值由后续开发者按现场环境填写；`dv` 每条命令启动时校验本机，不一致 warn 或 `--strict` 阻断。
+范围四类：**仿真器**、**波形工具**、**Python**，外加可选的 **formal**。格式由 DvStack 规定，版本值由后续开发者按现场环境填写。
+
+校验语义（S6 as-built）：`dv` 每条命令**只校验本次用到的工具**（build/run 查 `project.sim`，wave 查波形工具），不刷屏未用的商业工具；工具缺失即报错（`role: signoff` 的仿真器缺失时提示"签核仿真器"），`version` 为 `TBD` 时跳过比对，版本不符默认 warn、`--strict` 时报错。
 
 ```yaml
 simulators:
@@ -119,7 +122,7 @@ formal:                                                                  # 可�
 - `simulators` 的 `role`：`signoff`（签核用，缺失阻断）/ `local`（VCS 缺席时跑通流程）/ 缺省。`dv.toml` 的 `sim` 必须是其中一项。
 - `formal` 整组可选：不用 formal 流程时不校验；S9 当前以 sby 跑，商业工具（JasperGold/VC Formal）后续接入同一组。
 - Python 库版本由 pyproject 锁定，toolchain 只记解释器版本。不含综合工具。
-- Verilator 跑 UVM 需 `verilator/uvm` fork（UVM 1800.2）；源码拉到 user repo `.tools/`（gitignore，不随 wheel 分发），编译固定 `+define+UVM_NO_DPI`（S6 flow 处理，S3 已用该路径验证）。用户不可覆盖 toolchain。
+- Verilator 跑 UVM 需 `verilator/uvm` fork（UVM 1800.2）；`sim = verilator` 时 **`dv sync`** 按 `simulators.verilator.uvm`（固定 commit 的 codeload tarball）拉取到 user repo `.tools/verilator-uvm/`（gitignore，不随 wheel 分发），解包后校验 `verify.file` 的 sha256，已存在且一致则跳过；编译固定 `+define+UVM_NO_DPI`。用户不可覆盖 toolchain。
 
 ### 4.2 components.yaml（framework 内，已定义）
 
@@ -170,7 +173,7 @@ dv 侧引用：`dv.toml [design]` 登记顶层仓库（§5.1）；`dv sync` 递�
 
 ## 5. 用户配置
 
-### 5.1 dv.toml（已定义）
+### 5.1 dv.toml（已定义；`[[design]] path` 已实现：S6）
 
 ```toml
 [framework]
@@ -188,22 +191,29 @@ load = ["vip.axi", "lib.sram_model"]   # 未选的组件不拉取、不进 filel
 name = "workerbee"
 url  = "git@…/workerbee.git"
 ref  = "v0.4.1"                          # dv 取 filelists/<name>.dv.f
+# 或本地目录（与 url/ref 二选一）：path = "design"
 ```
 
-### 5.2 dv.lock 与 dv sync（已定义；S1 占位 / S6 实现校验逻辑）
+### 5.2 dv.lock 与 dv sync（已实现：S6）
 
-`dv sync` 做两件事：
-1. 按 `components.load` 对照 `components.yaml` 拉取 kind=lib 的组件到 `.dv/components/<name>/`，校验 sha256
-2. 按 `dv.toml [design]` 及其 `deps.yaml` 递归 clone/checkout 设计仓库到 `.dv/designs/<repo>/`，ref 以顶层 `dv.toml` 为准，依赖冲突（同一仓库不同 ref）报错
+`dv sync` 做三件事：
+1. `sim = verilator` 时按 toolchain 拉取 verilator/uvm 到 `.tools/verilator-uvm/` 并校验 sha256
+2. 按 `components.load` 对照 `components.yaml` 拉取 kind=lib 的组件到 `.dv/components/<name>/`，校验 sha256；kind=vip 只登记 package 内 filelist
+3. 按 `dv.toml [design]` 及其 `deps.yaml` 递归解析设计仓库：`url`/`ref` 形式 clone + `checkout --detach` 到 `.dv/designs/<repo>/`；`path` 形式不拷贝、不记 commit；同一仓库不同 url/ref 报错
 
 解析结果写入 `dv.lock`：
 
 ```toml
+[uvm]
+url = "https://codeload.github.com/verilator/uvm/tar.gz/<commit>"
+path = ".tools/verilator-uvm"
+
 [[component]]
-name = "lib.sram_model"
-version = "1.2.0"
-sha256 = "…"
-path = ".dv/components/lib.sram_model"
+name = "vip.axi"
+kind = "vip"
+version = "0.1.0"
+path = "hdl/vip/axi"
+filelist = "axi.f"
 
 [[design]]
 name = "workerbee"
@@ -211,6 +221,7 @@ url  = "git@…/workerbee.git"
 ref  = "v0.4.1"
 commit = "…"
 path = ".dv/designs/workerbee"
+# 本地目录形式：local = true，path = "design"
 ```
 
 不设全局缓存；删 `.dv/` 后重跑 `dv sync` 即可复现。
@@ -228,18 +239,18 @@ hook 签名、plusarg 约定与禁止项的完整版在 `src/dvstack/hdl/uvm_lib
 | `dvstack_base_env` / `dvstack_virtual_sequencer` | 建 `vseqr`、持有 `cfg` | `create_components()` `connect_extra()` |
 | `dvstack_base_sequence` | `pre_start()` 取 `env`/`cfg` | `body()` |
 | `dvstack_agent_base #(REQ,RSP)` | active/passive、连 sequencer↔driver | `create_monitor()` `create_sequencer()` `create_driver()` |
-| `dvstack_driver_base` / `dvstack_monitor_base` | get/item_done 循环；analysis port | `drive_item()` / `observe()` |
+| `dvstack_driver_base` / `dvstack_monitor_base` | get/item_done 循环；analysis port | `drive_item()` `build_extra()` / `observe()` `build_extra()` |
 | `dvstack_scoreboard_base #(T)` | `exp_imp`/`act_imp`、期望队列、in-order 比对、mismatch 计入 `dvstack_metrics` | `compare()` `item_str()` |
 | `dvstack_coverage_base #(T)` | `uvm_subscriber` 接口 | `sample()` |
 | `dvstack_vip_adapter #(VIP_TXN, DV_TXN)` | 三方 tx 转出 `ap` | `convert()` |
 
-三层约束：① 流程方法在基类封住（不用 `final`，Verilator 不支持；基类 fail-loud：`build_env()` 未给 `env` 赋值则 build_phase 立即 `UVM_FATAL`），用户只实现 hook；② `dv lint`（S6）检查所有 test/env/sequence 继承 DvStack 基类、不覆盖 phase，不合规 `dv build` 拒绝；③ 结果行格式固定：
+三层约束：① 流程方法在基类封住（骨架类不用 `final`；模块级 `final` 块可用，`dv build` 生成的 `dvstack_exit.sv` 用它；基类 fail-loud：`build_env()` 未给 `env` 赋值则 build_phase 立即 `UVM_FATAL`），用户只实现 hook；② `dv lint`（已实现）做 6 条正则级结构检查——test 文件恰好一个类且类名 = 文件名、直接或经另一个 test 继承 `dvstack_base_test`；不覆盖 phase 方法；`run_test()` 只在 `tb/<dut>/top/<dut>_top.sv`、`$finish`/`$fatal` 禁用；不写 `$value$plusargs`/`$test$plusargs`；config_db scope 不含通配；import 非 `duts` 的 `<name>_pkg` 记 WARN——ERROR 时 `dv build` 拒绝编译；③ 结果行格式固定：
 
 ```
 DV_RESULT: TEST=<test_id> CONFIG=<cfg> SEED=<seed> STATUS=<PASS|FAIL>
 ```
 
-`STATUS=FAIL` 条件：`UVM_ERROR + UVM_FATAL > 0` 或 `dvstack_metrics::mismatches > 0`。`+DV_RESULT_FILE` 指定路径时同时写 yaml（test/config/seed/status/compared/mismatches/uvm_errors），regress 只解析该行判定 pass/fail。
+`STATUS=FAIL` 条件：`UVM_ERROR + UVM_FATAL > 0` 或 `dvstack_metrics::mismatches > 0`。`+DV_RESULT_FILE` 指定路径时同时写 yaml（test/config/seed/status/compared/mismatches/uvm_errors），regress 只解析该行判定 pass/fail。判定结果同时写入 `dvstack_metrics::exit_status`（0/1，未跑到 report_phase 为 -1），供 `dv build` 生成的 `dvstack_exit.sv` 在进程退出前使用。
 
 传递约定：cfg / vif 用显式句柄（`env.cfg = cfg`、`agt.vif = vif`、`denv.vif = vif`），漏传立即 fatal；config_db 只用于 top → test 的 vif 分发（scope 固定 `"uvm_test_top"`，key 精确名 `clk_rst_vif` / `vif`）。`dvstack_metrics` 为静态类（一次仿真一个总结果）。
 
@@ -247,18 +258,21 @@ DV_RESULT: TEST=<test_id> CONFIG=<cfg> SEED=<seed> STATUS=<PASS|FAIL>
 
 ---
 
-## 7. tb config 机制（已定义；flow 行为 S6 实现）
+## 7. tb config 机制（已实现：S6）
 
 `tb/<dut>/configs/<cfg>.yaml`：
 
 ```yaml
 name: cfg_wide
-defines:  { WIDTH: 32, MODE: 1 }     # 编译期 → build/<dut>/<cfg>/defines.f
-params:   { DATA_W: 64 }             # 编译期 → -pvalue
-plusargs: { FEATURE: "fp8" }         # 运行期，基类 cfg 对象自动加载
+defines:  { WIDTH: 32, MODE: 1 }     # 编译期 → files.f 末尾 +define+WIDTH=32
+params:   { DATA_W: 64 }             # 编译期 → verilator -GDATA_W=64 / vcs -pvalue+DATA_W=64
+plusargs: { FEATURE: "fp8" }         # 运行期 → +DV_PA_FEATURE=fp8
+clk_ns:   10                         # 可选 → +DV_CLK_NS
+rst_ns:   100                        # 可选 → +DV_RST_NS
 ```
 
-- flow 为每个 config 生成独立 build 目录，避免反复重编；`dv run` 自动传 `+DV_CFG=<cfg>`，用户代码不出现宏或 plusarg 字面量。
+- flow 为每个 config 生成独立 build 目录 `build/<dut>/<cfg>/`，避免反复重编；`dv run` 自动传 `+DV_CFG=<cfg>`，用户代码不出现宏或 plusarg 字面量。
+- `--config` 缺省规则：`tb/<dut>/configs/` 只有一个 yaml 用它，没有 yaml 用 `default`（空 defines/params/plusargs），多个必须指定。
 - 不同 config 不同 case：testlist 条目带 `configs:` 过滤（缺省=全部）：
 
 ```yaml
@@ -291,17 +305,19 @@ plusargs: { FEATURE: "fp8" }         # 运行期，基类 cfg 对象自动加载
 |---|---|---|
 | `dv --version` | 输出 framework 版本 | 已验证（S1） |
 | `dv init [path] --dut <name>` | 由 templates/project 生成 user repo，已存在 dv.toml 则拒绝 | 已验证（S1） |
-| `dv sync` | 拉取 components，导入 design 仓库，写 dv.lock | 占位（S1）/ S6 实现 |
-| `dv lint` | 结构检查（基类继承、ID 规则、config 引用） | S6 |
+| `dv sync` | 拉取 UVM 源码与 components，导入 design 仓库，写 dv.lock | 已验证（S6，Verilator + 本地/git design） |
+| `dv lint` | 结构检查 6 条（基类继承、phase 覆盖、plusarg 字面量、config_db 通配等） | 已验证（S6） |
 | `dv testplan check [file]` | 校验 testplan（§12.3 规则）、孤儿 case、testlist 引用；默认 `testplan/*_testplan.yaml` | 已验证（S2） |
 | `dv testplan md [--out F] [file]` | 渲染 Markdown 视图（派生，不提交） | 已验证（S2） |
-| `dv lint filelist` | 只检查 design 仓库 `filelists/<repo>.dv.f` 契约（§4.3 三条规则） | S6 |
-| `dv build [--dut --config]` | 生成 filelist，编译 | S6 |
-| `dv run -t <test> [--config --seed]` | 自动选 config，跑单 test | S6 |
-| `dv wave` | 打开波形（verdi / surfer） | S6 |
+| `dv lint filelist` | 只检查 design 仓库 `filelists/<repo>.dv.f` 契约（§4.3 三条规则） | 已验证（S6） |
+| `dv build [--dut --config]` | lint → 生成 `build/<dut>/<cfg>/files.f` → 编译（增量） | 已验证（S6，Verilator；VCS 未验证） |
+| `dv run -t <test> [--config --seed --wave --timeout --build-only]` | 未编译先 build，跑单 test，解析 `DV_RESULT` 决定退出码 | 已验证（S6，Verilator） |
+| `dv wave [--dut --config -t --seed]` | 打开最近一次 run 的波形（verilator→surfer；vcs→verdi） | 已实现（S6；viewer 未在 CI 验证） |
 | `dv regress -l <testlist>` | 并行回归 + triage | S7 |
 | `dv coverage` | 合并 + testplan 关联 | S8 |
 | `dv gate` | 四项门禁 | S12 |
+
+flow 产物（S6 as-built）：`build/<dut>/<cfg>/{files.f,build.log,obj_dir/,.build_stamp,dvstack_wave.sv,dvstack_exit.sv}`；`regress/results/runs/<dut>/<cfg>/<test>_s<seed>/{sim.log,result.yaml,trace.vcd|trace.fsdb}`。`dv build` 增量判定用 `.build_stamp`（files.f 内容 + 各源文件 mtime/size 的 sha256；源文件含 filelist 列出的文件与 `+incdir+`/`-y` 目录下的 HDL 文件），不变即跳过编译。波形由 `dv build` 生成的 `dvstack_wave.sv`（bind 到 `<dut>_top`，`+DV_WAVE=<path>` 才落盘）产生；本机 Verilator 缺 lz4 头，`--trace-fst` 不可用，故 Verilator 落 VCD。Verilator 后端另生成 `dvstack_exit.sv`（bind 到 `<dut>_top` 的 `final` 块）：`report_phase` 把判定写进 `dvstack_metrics::exit_status`，`final` 块在最后一拍波形落盘后 flush 并 DPI `_exit(status)`，绕开上游 5.050 在进程析构阶段因 `VlProcess::t_currentp` 悬垂导致的 heap 破坏 abort；`exit_status` 为 -1 时不介入，FAIL 仍走 `$fatal(1)`。
 
 ---
 
@@ -309,11 +325,11 @@ plusargs: { FEATURE: "fp8" }         # 运行期，基类 cfg 对象自动加载
 
 1. `python3 -m venv .venv && .venv/bin/pip install git+ssh://…/DvStack.git@vX.Y` → `dv --version`（**已验证**：wheel 安装 + `--version`）
 2. `dv init my_dv && cd my_dv` → 编辑 `dv.toml`：duts、components、`[[design]]`（**已验证**：目录与渲染）
-3. `dv sync` → 检查 `dv.lock` 中组件与 design 仓库版本（S6）
-4. 在 `dv.toml [[design]]` 登记设计仓库，`dv lint filelist` 确认 filelist 契约；在 `tb/<dut>/wrappers/` 按 rtl_wrap 模板写平铺 wrapper（S4/S6）
+3. `dv sync` → 检查 `dv.lock` 中 UVM / 组件 / design 仓库版本（**已验证**：S6）
+4. 在 `dv.toml [[design]]` 登记设计仓库（`url`+`ref` 或本地 `path`），`dv lint filelist` 确认 filelist 契约；在 `tb/<dut>/wrappers/` 按 rtl_wrap 模板写平铺 wrapper（S4）
 5. `tb/<dut>/configs/` 写 config，`tb/<dut>/env/` 按 §6 hook 实现 env（S3）
 6. `tests/<dut>/` 按 §8 命名写 case，在 `testplan/<dut>_testplan.yaml` 登记，`dv testplan check && dv testplan md`（**已验证**：S2）
-7. `dv lint && dv build --dut <dut>` → `dv run -t <test>` → 日志末尾查 `DV_RESULT` 行（S6）
+7. `dv lint && dv build --dut <dut>` → `dv run -t <test>` → 日志末尾查 `DV_RESULT` 行（**已验证**：S6，Verilator）
 8. `dv regress -l <testlist>` → `regress/results/` 看 triage 报告（S7）
 
 ---
@@ -325,6 +341,7 @@ plusargs: { FEATURE: "fp8" }         # 运行期，基类 cfg 对象自动加载
 | 2026-12-02 | S1 | 定稿两层模型、design 契约（`filelists/<repo>.dv.f` + `deps.yaml`）、toolchain 四组（仿真器/波形/Python/可选 formal）；framework 骨架与 `dv init` 落地并验证 |
 | 2026-12-02 | S2 | 新增 §12 testplan/testlist schema 与追溯规则；`dv testplan check/md`；方法学、testcase 规范、review checklist 三份文档 |
 | 2026-12-02 | S3 | §6 更新为 as-built（hook 签名、`+DV_PA_<KEY>`、`DV_RESULT` 判定与 yaml、显式句柄传递、Verilator 约束）；§2/§3 补 `examples/minimal/`、`templates/tb/`、`<dut>_tb.f`；§8 修正 case 文件名示例；RAL / 协议 VIP 导入拆为 S3b / S3c |
+| 2026-12-09 | S6 | §2/§4.1/§5.1/§5.2/§6/§7/§9 更新为 as-built：`flow/` 模块、`dv sync`（UVM 拉取 + 组件 + design url/path + deps 递归）、`dv lint` 6 条规则与 `dv lint filelist`、`dv build`（合并绝对路径 filelist + define 冲突 + 增量）、`dv run`（plusargs 拼装 + 超时 + `DV_RESULT` 判定）、`dv wave`；driver/monitor 新增 `build_extra()` hook；tb config 补 `clk_ns`/`rst_ns`；VCS backend 标未验证；增量判定覆盖 `+incdir+`/`-y` 目录下的 HDL 文件；新增 Verilator `dvstack_exit.sv` 退出 hook（绕开上游 5.050 析构阶段 heap 破坏 abort） |
 
 ---
 

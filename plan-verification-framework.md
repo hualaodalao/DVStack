@@ -87,7 +87,7 @@ testplan → testcase → testbench → regression → coverage → formal → r
 | S3c | 协议 VIP 导入与加载 | S1,S6 | 3 |
 | S4 | RTL 导入契约与 wrapper 模板 | S1 | 1,3 |
 | S5 | C/SystemC 辅助 case 集成 | S3 | 4 |
-| S6 | Python 构建/运行流程 | S3,S4 | 5 |
+| S6 | Python 构建/运行流程 ✅ | S3,S4 | 5 |
 | S7 | Python 回归引擎 | S6 | 5 |
 | S8 | 覆盖率收敛与签核中枢 | S7,S2 | 6 |
 | S9 | Formal 流程集成 | S4 | 7 |
@@ -198,12 +198,12 @@ flowchart TD
 - **技术要点**：C 测试可复用到 FPGA/硅后 [37]；SystemC 仅性能建模 [38]。
 - **依赖**：S3。
 
-### S6 Python 构建/运行流程
+### S6 Python 构建/运行流程 ✅ 已完成
 - **目标**：build/run + 仿真器抽象。
 - **任务**：① Python CLI + 配置加载；② 仿真器后端抽象（VCS 主、Verilator 冒烟）；③ filelist/编译/seed/波形/日志；④ 与 uvm_lib/rtl_wrap 挂接；⑤ 示例。
-- **验收边界**：`python flow.py build/run` 在 VCS 编译并跑一个 UVM test。
-- **技术要点**：VCS 唯一签核；Verilator 仅冒烟（2-state、SVA 部分支持）[20]。
-- **依赖**：S3, S4。
+- **验收边界**：`examples/minimal` 经 `dv sync → lint → build → run` 在 Verilator 跑通（PASS/FAIL 与退出码一致、增量编译、`--wave` 出波形）；`dv init` 新仓库同样端到端跑通；define 冲突与 lint 负向阻断 build；单测通过。**VCS backend 命令已实现但本机未验证。**
+- **技术要点**：合并绝对路径 filelist 顺序固定（uvm → uvm_lib → components → design → tb → tests）；`[[design]]` 支持本地 `path`；`dv sync` 按 toolchain 拉 verilator/uvm 并校验 sha256；增量靠 `.build_stamp`；波形由 build 生成的 bind 模块 + `+DV_WAVE` 控制（本机落 VCD）；`dv lint` 6 条规则 ERROR 阻断 build。
+- **依赖**：S3, S4。计划：`.agent/plan-s6-flow.md`（as-built）。
 
 ### S7 Python 回归引擎
 - **目标**：testlist + 并行调度 + triage。
@@ -279,7 +279,7 @@ flowchart TD
     {"id":"S3c","title":"协议 VIP 导入与加载","covers":[3],"tasks":["hdl/vip/<name>/ 目录与 components.yaml kind: vip 登记格式","dv.toml [components].load 后 filelist 自动挂接","VIP 版本锁定进 dv.lock","一条协议 VIP 的接入示例（env 例化 + dvstack_vip_adapter）"],"executionFit":"fits-one-run","demoBoundary":"dv init 仓库 load 一个 VIP 后 dv build 可编译，monitor 事务经 adapter 进 scoreboard","scopeNotes":"只约束接入方式，不规定 VIP 内部结构。","blockedBy":["S1","S6"],"techGuidance":"三方 agent cfg 用显式句柄；tx 类型不同时经 adapter convert() 进 scoreboard。"},
     {"id":"S4","title":"RTL 导入契约与 wrapper 模板","covers":[1,3],"tasks":["design 仓库契约骨架（filelists/<repo>.dv.f + 可选 deps.yaml）与递归导入规则","dv lint filelist 三条规则（相对路径/无外部 -f 与 -pvalue/define 冲突检查）","<dut>_wrap.sv / <dut>_if.sv / bind 模板与示例","design→dv 接入指南"],"executionFit":"fits-one-run","demoBoundary":"一个示例 design 仓库通过 dv lint filelist；wrapper 模板渲染后可编译","scopeNotes":"不做 Chisel 对接；不规定 design 内部目录/lint/cdc。","blockedBy":["S1"],"techGuidance":"RTL 以 design 仓库契约导入 .dv/designs/，define 允许在 design filelist；平铺端口 wrapper 由用户按模板写。"},
     {"id":"S5","title":"C/SystemC 辅助 case 集成（DPI-C golden + 自检查 C 测试）","covers":[4],"tasks":["DPI-C import/export 模板与编译挂接","C golden model 骨架（供 scoreboard 比对）","自检查 C 测试框架（经状态寄存器回报 pass/fail）","SystemC/TLM 可选桥接说明（性能建模用，不做签核）","提供一个 C golden + 一个自检查 C case 示例"],"executionFit":"fits-one-run","demoBoundary":"C golden 经 DPI 挂到 scoreboard；一个自检查 C case 可跑并回报 pass/fail","scopeNotes":"辅助 case 机制，单一关注点。","blockedBy":["S3"],"techGuidance":"C 测试保持可复用到 FPGA/硅后（调研报告 [37]）；gem5↔RTL 无维护中直连桥，SystemC 仅性能建模 [38]。"},
-    {"id":"S6","title":"Python 构建/运行流程（仿真器抽象 + build/run）","covers":[5],"tasks":["Python CLI（build/run 子命令）与配置加载","仿真器后端抽象（VCS 主签核、Verilator 冒烟）","filelist/编译管理、seed/波形开关、日志规范","与 uvm_lib/rtl_wrap 的编译挂接","提供一个 UVM test 的 build+run 示例"],"executionFit":"fits-one-run","demoBoundary":"python flow.py build/run 能在 VCS 编译并跑一个 UVM test","scopeNotes":"构建/运行层，不含回归调度。","blockedBy":["S3","S4"],"techGuidance":"VCS 为唯一签核仿真器；Verilator 仅冒烟（2-state、SVA 部分支持，调研报告 [20]）。"},
+    {"id":"S6","title":"Python 构建/运行流程（仿真器抽象 + build/run）","covers":[5],"tasks":["Python CLI（sync/lint/build/run/wave 子命令）与配置加载","仿真器后端抽象（VCS 主签核、Verilator 冒烟）","合并 filelist/编译管理、seed/波形开关、日志与运行产物目录","与 uvm_lib/rtl_wrap 的编译挂接","examples/minimal 切到 dv 流程并端到端验证"],"executionFit":"fits-one-run","demoBoundary":"examples/minimal 与 dv init 新仓库经 dv sync→lint→build→run 在 Verilator 输出 DV_RESULT PASS/FAIL，退出码一致；VCS backend 未验证","scopeNotes":"构建/运行层，不含回归调度。","blockedBy":["S3","S4"],"techGuidance":"合并绝对路径 filelist 顺序固定；[[design]] 支持本地 path；dv sync 拉 verilator/uvm 并校验 sha256；增量靠 .build_stamp；波形由 build 生成的 bind 模块 + +DV_WAVE 控制；dv lint ERROR 阻断 build。"},
     {"id":"S7","title":"Python 回归引擎（testlist + 并行调度 + triage）","covers":[5],"tasks":["testlist YAML schema（case/seed/迭代/标签）","回归 runner（并行、重试、seed sweep）","结果库（JSON/SQLite）与失败聚类","triage/回归报告生成","CI 挂接入口"],"executionFit":"fits-one-run","demoBoundary":"一条命令跑一个回归集，产出 pass/fail + 失败聚类报告","scopeNotes":"回归调度层，单一关注点。","blockedBy":["S6"],"techGuidance":"Python 最划算的位置是回归编排而非重写 testbench（调研报告 [5]）。"},
     {"id":"S8","title":"覆盖率收敛与签核中枢（UCIS + testplan 关联）","covers":[6],"tasks":["覆盖率收集配置（code+functional）","UCIS 合并或分仿真器收敛+testplan 层汇总","覆盖率→testplan 关联与缺口分析","签核阈值配置与覆盖率报告生成","对接 VCS/Verdi 单一签核中枢"],"executionFit":"fits-one-run","demoBoundary":"回归后产出覆盖率报告并关联 testplan，签核阈值可配置","scopeNotes":"覆盖率层，单一关注点。","blockedBy":["S7","S2"],"techGuidance":"跨仿真器覆盖率不原生合并，需 UCIS 自研转换或分开收敛（调研报告 [39][40]）；签核唯一中枢=VCS/Verdi。"},
     {"id":"S9","title":"Formal 流程集成（property 库 + 开源/商业 flow）","covers":[7],"tasks":["property 模板（immediate assertion + SVA）","SymbiYosys .sby 配置与运行脚本","商业 FPV（JasperGold/VC Formal）挂接说明","连接性/死锁/仲裁公平性 property 示例","formal 结果（proof/CEX）汇入回归报告"],"executionFit":"fits-one-run","demoBoundary":"一个连接性/死锁 property 经 formal 流程跑出 proof 或 CEX","scopeNotes":"formal 流程层，单一关注点。","blockedBy":["S4"],"techGuidance":"开源 SymbiYosys 完整并发 SVA 需商业 Tabby CAD（含 Verific），纯开源主要 immediate assertion（调研报告 [29]）；数据通路单 PE formal + 阵列仿真 [30][32]。"},

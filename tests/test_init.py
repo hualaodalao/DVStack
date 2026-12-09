@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -46,8 +47,17 @@ class InitTest(unittest.TestCase):
     def test_refuses_existing(self):
         self.assertEqual(main(["init", str(self.root), "--dut", "x"]), 1)
 
-    def test_sync_placeholder(self):
-        self.assertEqual(main(["sync"]), 2)
+    def test_sync_without_design_fails(self):
+        toml = (self.root / "dv.toml").read_text()
+        # sim=vcs 避免测试联网拉 UVM；去掉 [[design]] 让 sync 走确定性错误路径
+        (self.root / "dv.toml").write_text(
+            toml.split("[[design]]")[0].replace('sim   = "verilator"', 'sim   = "vcs"'))
+        cwd = Path.cwd()
+        os.chdir(self.root)
+        try:
+            self.assertEqual(main(["sync"]), 1)
+        finally:
+            os.chdir(cwd)
 
 
 if __name__ == "__main__":

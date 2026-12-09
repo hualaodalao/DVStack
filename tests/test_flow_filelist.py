@@ -1,0 +1,71 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from dvstack.flow import FlowError
+from dvstack.flow.backends import get_backend
+from dvstack.flow.config import load_tb_config
+from dvstack.flow.filelist import build_filelist, define_conflicts
+from dvstack.flow.toolchain import load_toolchain
+from flowutil import make_repo
+
+
+class FilelistTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = make_repo(Path(self.tmp.name) / "repo", sim="verilator")
+        uvm = self.root / ".tools" / "verilator-uvm" / "src"
+        uvm.mkdir(parents=True)
+        (uvm / "uvm_pkg.sv").write_text("package uvm_pkg; endpackage\n")
+        self.lock = {
+            "uvm": {"url": "u", "path": ".tools/verilator-uvm"},
+            "design": [{"name": "demo", "local": True, "path": "design"}],
+        }
+        self.backend = get_backend("verilator", load_toolchain())
+
+    def build(self, tb_cfg=None):
+        cfg = tb_cfg or load_tb_config(self.root, "demo", "default")
+        return build_filelist(self.root, self.lock, "demo", cfg, self.backend)
+
+    def test_order_and_absolute_paths(self):
+        lines, files = self.build()
+        text = "\n".join(lines)
+        self.assertLess(text.index("# uvm\n"), text.index("# uvm_lib"))
+        self.assertLess(text.index("# uvm_lib"), text.index("# design demo"))
+        self.assertLess(text.index("# design demo"), text.index("# tb"))
+        self.assertLess(text.index("# tb"), text.index("# tests"))
+        self.assertIn("+define+UVM_NO_DPI", lines)
+        self.assertTrue(str((self.root / "design" / "rtl" / "demo_dut.sv").resolve()) in files)
+        self.assertTrue(str((self.root / "tests" / "demo" / "directed" / "demo_tp01_01_dir_01.sv").resolve()) in files)
+        for f in files:
+            self.assertTrue(Path(f).is_absolute(), f)
+            self.assertTrue(Path(f).is_file(), f)
+
+    def test_tb_config_defines_and_params(self):
+        cfgs = self.root / "tb" / "demo" / "configs"
+        cfgs.mkdir()
+        (cfgs / "cfg_a.yaml").write_text("name: cfg_a\ndefines: {WIDTH: 32}\nparams: {DEPTH: 8}\n")
+        lines, _ = self.build(load_tb_config(self.root, "demo", "cfg_a"))
+        self.assertIn("+define+WIDTH=32", lines)
+        self.assertIn("-GDEPTH=8", self.backend.param_args({"DEPTH": 8}))
+
+    def test_missing_tb_filelist(self):
+        (self.root / "tb" / "demo" / "demo_tb.f").unlink()
+        with self.assertRaises(FlowError):
+            self.build()
+
+    def test_missing_design_filelist(self):
+        (self.root / "design" / "filelists" / "demo.dv.f").unlink()
+        with self.assertRaises(FlowError):
+            self.build()
+
+    def test_define_conflicts(self):
+        self.assertEqual(define_conflicts({"W": 32}, {"demo": {"W": "32"}}), [])
+        errs = define_conflicts({"W": 32}, {"demo": {"W": "16"}})
+        self.assertEqual(len(errs), 1)
+        self.assertIn("define W", errs[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

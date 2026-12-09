@@ -15,6 +15,7 @@ class dvstack_monitor_base #(type T = uvm_sequence_item) extends uvm_component;
     ap = new("ap", this);
     if (!$cast(a, get_parent()) || a.cfg == null) `uvm_fatal("DVSTACK", "monitor must be created by a dvstack_agent_base")
     cfg = a.cfg;
+    build_extra();
   endfunction
 
   task run_phase(uvm_phase phase);
@@ -25,6 +26,10 @@ class dvstack_monitor_base #(type T = uvm_sequence_item) extends uvm_component;
       if (t != null) ap.write(t);
     end
   endtask
+
+  // 用户 hook：建 analysis port、取 cfg 派生类型等 build 期初始化，不覆盖 phase
+  virtual function void build_extra();
+  endfunction
 
   // 用户 hook：采样接口，构造一个 T 放入 t（无事务时留 null）；active 与 passive 模式下都运行
   virtual task observe(output T t);

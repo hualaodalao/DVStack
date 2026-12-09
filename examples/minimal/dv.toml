@@ -9,3 +9,8 @@ sim   = "verilator"
 
 [components]
 load = []
+
+# design 仓库用本地路径登记（url/ref 形式由 dv sync 克隆到 .dv/designs/）。
+[[design]]
+name = "demo"
+path = "design"

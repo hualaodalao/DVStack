@@ -1,0 +1,125 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from dvstack.flow.lint import lint_design_filelist, lint_filelists, lint_structure
+from flowutil import make_repo
+
+
+class LintStructureTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = make_repo(Path(self.tmp.name) / "repo")
+        self.case = self.root / "tests" / "demo" / "directed" / "demo_tp01_01_dir_01.sv"
+        self.pkg = self.root / "tb" / "demo" / "env" / "demo_pkg.sv"
+        self.pkg_orig = self.pkg.read_text()
+
+    def lint(self):
+        return lint_structure(self.root, "demo", ["demo"])
+
+    def test_clean(self):
+        errors, warnings = self.lint()
+        self.assertEqual(errors, [])
+        self.assertEqual(warnings, [])
+
+    def test_test_must_extend_base(self):
+        self.case.write_text(self.case.read_text().replace("dvstack_base_test", "uvm_test"))
+        errors, _ = self.lint()
+        self.assertTrue(any("must extend dvstack_base_test" in e for e in errors), errors)
+
+    def test_test_may_extend_another_test(self):
+        variant = self.root / "tests" / "demo" / "directed" / "demo_tp01_02_dir_01.sv"
+        variant.write_text(
+            "class demo_tp01_02_dir_01 extends demo_tp01_01_dir_01;\n"
+            "  `uvm_component_utils(demo_tp01_02_dir_01)\n"
+            "endclass\n")
+        errors, _ = self.lint()
+        self.assertEqual(errors, [])
+
+    def test_class_name_must_match_file(self):
+        self.case.write_text(self.case.read_text().replace(
+            "class demo_tp01_01_dir_01", "class other_name"))
+        errors, _ = self.lint()
+        self.assertTrue(any("does not match file name" in e for e in errors), errors)
+
+    def test_phase_override_rejected(self):
+        self.pkg.write_text(self.pkg_orig.replace("endpackage", """
+  class bad extends dvstack_base_env;
+    virtual function void build_phase(uvm_phase phase);
+    endfunction
+  endclass
+endpackage"""))
+        errors, _ = self.lint()
+        self.assertTrue(any("build_phase" in e for e in errors), errors)
+
+    def test_run_test_only_in_top(self):
+        self.pkg.write_text(self.pkg_orig.replace("endpackage", "  initial run_test();\nendpackage"))
+        errors, _ = self.lint()
+        self.assertTrue(any("run_test()" in e for e in errors), errors)
+
+    def test_system_tasks_rejected(self):
+        for call in ("$finish;", '$fatal(1, "x");', '$value$plusargs("A=%d", x);',
+                     '$test$plusargs("A");'):
+            with self.subTest(call=call):
+                self.pkg.write_text(self.pkg_orig.replace("endpackage", f"  {call}\nendpackage"))
+                errors, _ = self.lint()
+                self.assertTrue(any("not allowed in user code" in e for e in errors), errors)
+
+    def test_config_db_wildcard_rejected(self):
+        self.case.write_text(self.case.read_text() + """
+  function void probe();
+    uvm_config_db #(virtual demo_if)::set(null, "uvm_test_top.*", "vif", vif);
+  endfunction
+endclass
+""")
+        errors, _ = self.lint()
+        self.assertTrue(any("must be exact" in e for e in errors), errors)
+
+    def test_foreign_pkg_import_warns(self):
+        self.case.write_text("import other_pkg::*;\n" + self.case.read_text())
+        _, warnings = self.lint()
+        self.assertTrue(any("other_pkg" in w for w in warnings), warnings)
+
+
+class LintFilelistTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name)
+        (self.base / "rtl").mkdir()
+        (self.base / "rtl" / "a.sv").write_text("module a; endmodule\n")
+        self.fl = self.base / "filelists" / "x.dv.f"
+        self.fl.parent.mkdir()
+
+    def check(self, text):
+        self.fl.write_text(text)
+        return lint_design_filelist(self.fl, self.base)
+
+    def test_ok_and_defines(self):
+        errors, defines = self.check("+define+WIDTH=32\n+incdir+rtl\nrtl/a.sv\n")
+        self.assertEqual(errors, [])
+        self.assertEqual(defines, {"WIDTH": "32"})
+
+    def test_rejects_absolute_and_parent(self):
+        errors, _ = self.check("/abs/a.sv\n../x.sv\n")
+        self.assertEqual(len(errors), 2, errors)
+
+    def test_rejects_external_f_and_pvalue(self):
+        errors, _ = self.check("-f other.f\n-pvalue+W=1\n")
+        flagged = [e for e in errors if "option not allowed" in e]
+        self.assertEqual(len(flagged), 2, errors)
+
+    def test_rejects_missing_path(self):
+        errors, _ = self.check("rtl/missing.sv\n")
+        self.assertEqual(len(errors), 1, errors)
+
+    def test_aggregates_per_repo(self):
+        self.check("+define+WIDTH=32\nrtl/a.sv\n")
+        errors, defines = lint_filelists(self.base.parent, [{"name": "x", "path": self.base.name}])
+        self.assertEqual(errors, [])
+        self.assertEqual(defines, {"x": {"WIDTH": "32"}})
+
+
+if __name__ == "__main__":
+    unittest.main()

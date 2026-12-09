@@ -41,24 +41,19 @@ package demo_pkg;
       super.new(name, parent);
     endfunction
 
-    function void build_phase(uvm_phase phase);
-      super.build_phase(phase);
+    virtual function void build_extra();
       exp_ap = new("exp_ap", this);
       if (!$cast(dcfg, cfg)) `uvm_fatal("DEMO", "cfg is not demo_cfg")
     endfunction
-
-    task run_phase(uvm_phase phase);
-      vif.wr    <= 1'b0;
-      vif.addr  <= 8'h0;
-      vif.wdata <= 8'h0;
-      super.run_phase(phase);
-    endtask
 
     // 每个写占 2 个周期：negedge 置 wr=1 → DUT 在 posedge 写入 → negedge 撤 wr → 下一周期为读回窗口
     virtual task drive_item(demo_txn t);
       bit [7:0] val;
       val = dcfg.inject_error ? (t.data ^ 8'hA5) : t.data;
       exp_ap.write(t);
+      vif.wr    <= 1'b0;
+      vif.addr  <= 8'h0;
+      vif.wdata <= 8'h0;
       @(negedge vif.clk);
       vif.wr    <= 1'b1;
       vif.addr  <= t.addr;
@@ -77,10 +72,6 @@ package demo_pkg;
 
     function new(string name = "mon", uvm_component parent = null);
       super.new(name, parent);
-    endfunction
-
-    function void build_phase(uvm_phase phase);
-      super.build_phase(phase);
     endfunction
 
     // 写沿只记录；下一拍（写入已生效、addr 仍保持）才采 rdata 发出事务

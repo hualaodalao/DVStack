@@ -13,6 +13,7 @@ class dvstack_driver_base #(type REQ = uvm_sequence_item, type RSP = REQ) extend
     dvstack_agent_base #(REQ, RSP) a;
     if (!$cast(a, get_parent()) || a.cfg == null) `uvm_fatal("DVSTACK", "driver must be created by a dvstack_agent_base")
     cfg = a.cfg;
+    build_extra();
   endfunction
 
   task run_phase(uvm_phase phase);
@@ -22,6 +23,10 @@ class dvstack_driver_base #(type REQ = uvm_sequence_item, type RSP = REQ) extend
       seq_item_port.item_done();
     end
   endtask
+
+  // 用户 hook：建 analysis port、取 cfg 派生类型等 build 期初始化，不覆盖 phase
+  virtual function void build_extra();
+  endfunction
 
   // 用户 hook：把一个 item 驱动到接口（可消耗时间）
   virtual task drive_item(REQ item);

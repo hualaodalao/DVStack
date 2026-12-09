@@ -6,11 +6,18 @@
 simulators:
   vcs:       {version: "TBD",  check: "vcs -ID", role: signoff}
   xrun:      {version: "TBD",  check: "xrun -version", optional: true}
-  verilator: {version: "5.050", check: "verilator --version", role: local}
-
+  verilator:
+    version: "5.050"
+    check: "verilator --version"
+    role: local
+    # verilator 跑 UVM 需 verilator/uvm（UVM 1800.2）；dv sync 拉取到 user repo .tools/verilator-uvm/。
+    # verify 在解包后校验 sha256，保证与 framework 验证过的源码一致。
+    uvm:
+      url: "https://codeload.github.com/verilator/uvm/tar.gz/656f20d087370a7c742e00188d20bbf30fa95339"
+      verify: {file: "src/uvm_pkg.sv", sha256: "ad84a883a3d723d080304e83bd70f9c0983493e18ff073b039e0ea5daeac38dc"}
 waveform:
-  verdi:     {version: "TBD",   check: "verdi -version", optional: true}
-  surfer:    {version: "0.7.0", check: "surfer --version", optional: true}
+  verdi:     {version: "TBD",   check: "verdi -version", optional: true, open: "verdi -ssf {wave}"}
+  surfer:    {version: "0.7.0", check: "surfer --version", optional: true, open: "surfer {wave}"}
 
 python:
   version: ">=3.11"
