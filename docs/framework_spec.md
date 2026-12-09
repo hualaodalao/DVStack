@@ -54,7 +54,7 @@ DvStack/
         └── testcase/           # dir/rand/c/formal case 骨架（只实现 hook）
 ```
 
-档位：目录与打包 **已实现**（S1）；`dv --version` / `dv init` **已验证**（干净 venv 装 wheel 后生成 demo）；`hdl/uvm_lib` 骨架 **已实现并在 Verilator 上验证**（S3，`examples/minimal` PASS/FAIL 路径）；`flow/`（sync/lint/build/run/wave）**已实现并在 Verilator 上验证**（S6；VCS backend 命令已实现但**未验证**）；`rtl_wrap` **S4**；regress **S7**；skills/ 待 story 认领后创建。
+档位：目录与打包 **已实现**（S1）；`dv --version` / `dv init` **已验证**（干净 venv 装 wheel 后生成 demo）；`hdl/uvm_lib` 骨架 **已实现并在 Verilator 上验证**（S3，`examples/minimal` PASS/FAIL 路径）；`flow/`（sync/lint/build/run/wave）**已实现并在 Verilator 上验证**（S6；VCS backend 命令已实现但**未验证**）；`regress/`（testlist 展开 + 并行调度 + 结果库 + triage）**已实现并在 Verilator 上验证**（S7；VCS 未验证）；`rtl_wrap` **S4**；skills/ 待 story 认领后创建。
 
 ---
 
@@ -282,7 +282,7 @@ rst_ns:   100                        # 可选 → +DV_RST_NS
   tier: nightly
 ```
 
-- `dv run -t <test>` 自动选 config；`dv regress` 按 config 展开 test × config × seed。
+- `dv run -t <test>` 自动选 config；`dv regress` 按 config 展开 test × config × seed（**已实现：S7**，`configs: all` 展开为 `tb/<dut>/configs/` 全部 yaml，无 config 目录时为 `default`，与 `--config` 缺省规则一致）。
 
 ---
 
@@ -295,7 +295,9 @@ rst_ns:   100                        # 可选 → +DV_RST_NS
 | testcase 文件 | `<dut>_tp<nn>_<mm>_<kind>_<idx>`，kind ∈ dir/rand/c/formal | `workerbee_tp01_02_rand_01.sv` |
 | testlist | `<dut>_<tier>.yaml`，tier ∈ smoke/nightly/weekend | `workerbee_nightly.yaml` |
 | config | `cfg_<feature>` | `cfg_wide` |
-| regression run | `regress/results/<dut>_<tier>_<YYYYMMDD>_<hash>/` | `workerbee_nightly_20261202_a1b2c3/` |
+| regression run | `regress/results/<dut>_<tier>_<YYYYMMDD>_<hash>/`（同日同 hash 重复跑追加 `_r2`、`_r3`…） | `workerbee_nightly_20261202_a1b2c3/` |
+| regression job | `regress/results/<run>/runs/<dut>/<cfg>/<test>_s<seed>[_i<k>]/` | `…/runs/workerbee/cfg_wide/workerbee_tp01_01_rand_01_s2/` |
+| 单次 `dv run` | `regress/results/runs/<dut>/<cfg>/<test>_s<seed>/` | `regress/results/runs/demo/cfg_example/demo_tp01_01_dir_01_s1/` |
 
 ---
 
@@ -313,11 +315,14 @@ rst_ns:   100                        # 可选 → +DV_RST_NS
 | `dv build [--dut --config]` | lint → 生成 `build/<dut>/<cfg>/files.f` → 编译（增量） | 已验证（S6，Verilator；VCS 未验证） |
 | `dv run -t <test> [--config --seed --wave --timeout --build-only]` | 未编译先 build，跑单 test，解析 `DV_RESULT` 决定退出码 | 已验证（S6，Verilator） |
 | `dv wave [--dut --config -t --seed]` | 打开最近一次 run 的波形（verilator→surfer；vcs→verdi） | 已实现（S6；viewer 未在 CI 验证） |
-| `dv regress -l <testlist>` | 并行回归 + triage | S7 |
+| `dv wave --run-dir <dir>` | 打开指定 run 目录的波形（回归报告里的复现命令） | 已验证（S7，Verilator + surfer） |
+| `dv regress [-l <testlist>] [--tag --exclude-tag --jobs --retries --retry-all --seed-base --timeout --wave --wave-on-fail --only-failed --list --junit --all]` | 并行回归 + triage：testlist 展开、串行预 build、线程池调度、重试、失败聚类、summary/report/junit | 已验证（S7，Verilator；VCS 未验证） |
 | `dv coverage` | 合并 + testplan 关联 | S8 |
 | `dv gate` | 四项门禁 | S12 |
 
 flow 产物（S6 as-built）：`build/<dut>/<cfg>/{files.f,build.log,obj_dir/,.build_stamp,dvstack_wave.sv,dvstack_exit.sv}`；`regress/results/runs/<dut>/<cfg>/<test>_s<seed>/{sim.log,result.yaml,trace.vcd|trace.fsdb}`。`dv build` 增量判定用 `.build_stamp`（files.f 内容 + 各源文件 mtime/size 的 sha256；源文件含 filelist 列出的文件与 `+incdir+`/`-y` 目录下的 HDL 文件），不变即跳过编译。波形由 `dv build` 生成的 `dvstack_wave.sv`（bind 到 `<dut>_top`，`+DV_WAVE=<path>` 才落盘）产生；本机 Verilator 缺 lz4 头，`--trace-fst` 不可用，故 Verilator 落 VCD。Verilator 后端另生成 `dvstack_exit.sv`（bind 到 `<dut>_top` 的 `final` 块）：`report_phase` 把判定写进 `dvstack_metrics::exit_status`，`final` 块在最后一拍波形落盘后 flush 并 DPI `_exit(status)`，绕开上游 5.050 在进程析构阶段因 `VlProcess::t_currentp` 悬垂导致的 heap 破坏 abort；`exit_status` 为 -1 时不介入，FAIL 仍走 `$fatal(1)`。
+
+回归产物（S7 as-built）：`regress/results/<run_id>/{summary.json,report.md}` + `runs/<dut>/<cfg>/<test>_s<seed>[_i<k>]/`；每次回归另往 `regress/results/history.jsonl` 追加一行（run_id、起止、jobs/ok/bad、bad_tests）。判定：kind ∈ `pass`（`DV_RESULT STATUS=PASS` 且 rc=0）/ `fail`（有 `DV_RESULT` 行但 FAIL 或 rc≠0）/ `crash`（无 `DV_RESULT` 行）/ `timeout`；`verdict = ok` 当且仅当 `kind == expect`（`expect: fail` 让负向 case 能进回归）。失败聚类签名 = `kind|首个 UVM_ERROR/UVM_FATAL 的 id|归一化消息`（数字/十六进制/路径替换为占位符）。重试默认 0，且只重试 `crash`/`timeout`（`--retry-all` 放开），每次尝试都记进 `attempts`。`--wave-on-fail` 对不符合期望的 job 用同 seed 复跑一次带波形（落 `runs/…/<job>/wave/`），两次 kind 不一致标 `nondeterministic`；`iterations > 1` 时同一 (test, config, seed) 各次结果不一致同样标 `nondeterministic`。退出码：全部 job `verdict=ok` 为 0，否则 1（build 失败、testlist 非法、lint ERROR 也为 1）。
 
 ---
 
@@ -330,7 +335,7 @@ flow 产物（S6 as-built）：`build/<dut>/<cfg>/{files.f,build.log,obj_dir/,.b
 5. `tb/<dut>/configs/` 写 config，`tb/<dut>/env/` 按 §6 hook 实现 env（S3）
 6. `tests/<dut>/` 按 §8 命名写 case，在 `testplan/<dut>_testplan.yaml` 登记，`dv testplan check && dv testplan md`（**已验证**：S2）
 7. `dv lint && dv build --dut <dut>` → `dv run -t <test>` → 日志末尾查 `DV_RESULT` 行（**已验证**：S6，Verilator）
-8. `dv regress -l <testlist>` → `regress/results/` 看 triage 报告（S7）
+8. `dv regress -l <testlist>` → `regress/results/<run_id>/report.md` 看 triage 报告；失败用 `--only-failed <run_id>` 复跑、`dv wave --run-dir …` 看波形（**已验证**：S7，Verilator）
 
 ---
 
@@ -342,6 +347,7 @@ flow 产物（S6 as-built）：`build/<dut>/<cfg>/{files.f,build.log,obj_dir/,.b
 | 2026-12-02 | S2 | 新增 §12 testplan/testlist schema 与追溯规则；`dv testplan check/md`；方法学、testcase 规范、review checklist 三份文档 |
 | 2026-12-02 | S3 | §6 更新为 as-built（hook 签名、`+DV_PA_<KEY>`、`DV_RESULT` 判定与 yaml、显式句柄传递、Verilator 约束）；§2/§3 补 `examples/minimal/`、`templates/tb/`、`<dut>_tb.f`；§8 修正 case 文件名示例；RAL / 协议 VIP 导入拆为 S3b / S3c |
 | 2026-12-09 | S6 | §2/§4.1/§5.1/§5.2/§6/§7/§9 更新为 as-built：`flow/` 模块、`dv sync`（UVM 拉取 + 组件 + design url/path + deps 递归）、`dv lint` 6 条规则与 `dv lint filelist`、`dv build`（合并绝对路径 filelist + define 冲突 + 增量）、`dv run`（plusargs 拼装 + 超时 + `DV_RESULT` 判定）、`dv wave`；driver/monitor 新增 `build_extra()` hook；tb config 补 `clk_ns`/`rst_ns`；VCS backend 标未验证；增量判定覆盖 `+incdir+`/`-y` 目录下的 HDL 文件；新增 Verilator `dvstack_exit.sv` 退出 hook（绕开上游 5.050 析构阶段 heap 破坏 abort） |
+| 2026-12-09 | S7 | §7/§8/§9/§12.4 更新为 as-built：新增 `src/dvstack/regress/`（testlist / runner / result / triage / report）与 `dv regress`（testlist 展开 test × config × seed × iteration、tag 过滤、串行预 build + 线程池并行、crash/timeout 重试、`expect: fail`、`--wave-on-fail` 与 nondeterministic 标记、失败聚类、`summary.json` + `report.md` + `history.jsonl` + `--junit`、`--only-failed`）；`flow/run.py` 拆出 `simulate()`（`dv run` 行为不变）；`dv wave` 新增 `--run-dir`；testlist schema 补 `seed_base`/`iterations`/`tags`/`retries`/`timeout`/`expect` 并对未知字段报错 |
 
 ---
 
@@ -383,18 +389,26 @@ features:
 6. `tests/<dut>/**/*.sv` 每个文件名符合 case 格式且已登记（否则 unrecognized / orphan）
 7. `regress/testlists/<dut>_*.yaml` 中 `test` 已登记、`tp` 存在
 
-### 12.4 testlist schema（S7 实现运行）
+### 12.4 testlist schema（已实现：S7）
 
 ```yaml
 dut: workerbee
 tier: smoke                              # smoke | nightly | weekend
-defaults: {configs: all, seeds: 1}
+defaults: {configs: all, seeds: 1}       # 可选；seeds 为 int N（seed_base..seed_base+N-1）或显式 list
 tests:
   - test: workerbee_tp01_01_rand_01
-    tp: TP-workerbee-01.01
+    tp: TP-workerbee-01.01               # 可选；缺省由 case 名解析
     configs: [cfg_wide]                  # 可选覆盖 defaults
     seeds: 5
+    seed_base: 1                         # 可选；--seed-base 可整体覆盖
+    iterations: 1                        # 可选；同一 (test, config, seed) 重复次数，查非确定性
+    tags: [axi, write]                   # 可选；--tag / --exclude-tag 过滤
+    retries: 0                           # 可选；覆盖 --retries
+    timeout: 600                         # 可选；覆盖 --timeout
+    expect: pass                         # 可选；fail 表示负向 case，判定按期望
 ```
+
+未知字段直接报错（防拼写错误静默失效）；重复的 (test, config, seed, iteration) 去重并 WARN。
 
 ### 12.5 文档
 

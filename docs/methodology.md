@@ -63,6 +63,20 @@ feature ──► testpoint (TP-<dut>-<nn>.<mm>) ──► case (<dut>_tp<nn>_<m
 
 testlist 在 `regress/testlists/<dut>_<tier>.yaml`，case 通过 `tp` 字段回指 testpoint。
 
+`dv regress` 跑法与 triage 循环（S7 已实现）：
+
+```bash
+dv regress -l regress/testlists/<dut>_smoke.yaml          # 展开 test × config × seed × iteration，并行跑
+dv regress -l … --list                                     # 只看展开结果，不编译不跑
+dv regress --only-failed <run_id>                          # 只复跑上次不符合期望的 job
+dv regress -l … --wave-on-fail                             # 失败 job 同 seed 复跑一次并落波形
+```
+
+- 产物：`regress/results/<run_id>/{summary.json,report.md}` + 每次 job 的 `runs/<dut>/<cfg>/<test>_s<seed>/`；`regress/results/history.jsonl` 每次回归追加一行，用于看某个 case 是否长期挂。
+- 报告先按失败签名聚类（`kind|错误 id|归一化消息`），再给失败明细与按 tp / config 的汇总；每条失败附 `dv run` 复现命令与 `dv wave --run-dir` 看波形命令。
+- 负向 case 用 `expect: fail` 登记，判定按期望，不影响退出码。
+- kind 为 `crash` / `timeout` 才会重试（`--retries`），真实 `fail` 不重试；`--wave-on-fail` 或 `iterations > 1` 出现结果不一致时标 `nondeterministic`，优先按环境问题处理。
+
 ---
 
 ## 6. 签核门禁（概览，S12 实现）
@@ -105,8 +119,8 @@ dv testplan check && dv testplan md   # 6. 自检 + 渲染送 review
 # 7. 写 case，登记到 testplan，写 regress/testlists/<dut>_smoke.yaml
 dv lint && dv build --dut <dut>     # 8. 结构检查 + 编译（S6）
 dv run -t <case>                   # 9. 单跑，看 DV_RESULT 行
-dv regress -l regress/testlists/<dut>_smoke.yaml   # 10. 回归（S7）
+dv regress -l regress/testlists/<dut>_smoke.yaml   # 10. 回归 + triage（S7）
 dv coverage && dv gate              # 11. 收敛与门禁（S8/S12）
 ```
 
-标注 story 的命令尚未实现；当前可用：`dv init`、`dv testplan check`、`dv testplan md`。
+标注 story 的命令尚未实现；当前可用：`dv init`、`dv testplan check`、`dv testplan md`、`dv sync`、`dv lint`、`dv lint filelist`、`dv build`、`dv run`、`dv wave`、`dv regress`。

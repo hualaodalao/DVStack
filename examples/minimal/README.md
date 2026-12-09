@@ -28,9 +28,11 @@ dv run -t demo_tp01_01_dir_01 --config cfg_example   # PASS，退出码 0
 dv run -t demo_tp01_02_dir_01 --config cfg_example   # FAIL，退出码 1
 dv run -t demo_tp01_01_rand_01 --seed 7 --wave       # N_WRITES=6 生效，compared=6，产出 trace.vcd
 dv wave -t demo_tp01_01_rand_01 --seed 7             # 用 surfer 打开波形
+dv regress -l regress/testlists/demo_smoke.yaml      # 4 个 job 并行回归（dir×1 + rand×3 seed），产出 summary.json + report.md
+dv regress -l regress/testlists/demo_smoke.yaml --list   # 只看展开结果
 ```
 
-产物：`regress/results/runs/demo/<cfg>/<test>_s<seed>/{sim.log,result.yaml,trace.vcd}`；日志里 `DV_RESULT: TEST=<id> CONFIG=<cfg> SEED=<s> STATUS=<PASS|FAIL>`。`dv testplan check` 在本仓库直接通过。
+产物：`regress/results/runs/demo/<cfg>/<test>_s<seed>/{sim.log,result.yaml,trace.vcd}`（`dv run`）；`regress/results/<dut>_smoke_<date>_<hash>/{summary.json,report.md}` + `runs/demo/<cfg>/<test>_s<seed>/`（`dv regress`）。日志里 `DV_RESULT: TEST=<id> CONFIG=<cfg> SEED=<s> STATUS=<PASS|FAIL>`。`dv testplan check` 在本仓库直接通过。
 
 ## 示例里体现的骨架用法
 

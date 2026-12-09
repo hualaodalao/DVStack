@@ -6,13 +6,16 @@ import yaml
 
 from . import __version__
 from .flow import FlowError
+from .flow.backends import get_backend
 from .flow.build import build
 from .flow.config import (LOCK_NAME, find_repo_root, load_lock, load_project, resolve_config,
                           resolve_dut)
 from .flow.lint import lint_filelists, lint_structure
 from .flow.run import open_wave, run as run_test, wave_path
 from .flow.sync import sync
+from .flow.toolchain import load_toolchain
 from .init import init_project
+from .regress.runner import default_jobs, run_regression
 from .testplan import check_testplan, load_repo, render_markdown
 
 
@@ -119,10 +122,38 @@ def _cmd_run(args):
 
 def _cmd_wave(args):
     root, project = _repo()
+    if args.run_dir:
+        backend = get_backend(project["project"]["sim"], load_toolchain())
+        open_wave(project, backend.wave_file(Path(args.run_dir)))
+        return 0
+    if not args.test:
+        raise FlowError("dv wave needs -t/--test (or --run-dir)")
     dut = resolve_dut(project, args.dut)
     config = resolve_config(root, dut, args.config)
     open_wave(project, wave_path(root, project, dut, config, args.test, args.seed))
     return 0
+
+
+def _tag_list(value: str | None) -> tuple[str, ...]:
+    return tuple(t.strip() for t in (value or "").split(",") if t.strip())
+
+
+def _cmd_regress(args):
+    root, project = _repo()
+    testlist = Path(args.testlist) if args.testlist else None
+    if testlist is None and not args.only_failed:
+        dut = resolve_dut(project, args.dut)
+        testlist = root / "regress" / "testlists" / f"{dut}_smoke.yaml"
+    summary = run_regression(
+        root, project, testlist,
+        jobs=args.jobs, tags=_tag_list(args.tag), exclude_tags=_tag_list(args.exclude_tag),
+        seed_base=args.seed_base, retries=args.retries, retry_all=args.retry_all,
+        timeout=args.timeout, wave=args.wave, wave_on_fail=args.wave_on_fail,
+        only_failed=args.only_failed, strict=args.strict, list_only=args.list,
+        junit=Path(args.junit) if args.junit else None, show_all=args.all)
+    if summary.get("list_only"):
+        return 0
+    return 0 if summary["counts"]["bad"] == 0 else 1
 
 
 def _flow(args) -> int:
@@ -134,6 +165,8 @@ def _flow(args) -> int:
         return _cmd_build(args)
     if args.command == "run":
         return _cmd_run(args)
+    if args.command == "regress":
+        return _cmd_regress(args)
     return _cmd_wave(args)
 
 
@@ -169,10 +202,28 @@ def main(argv=None):
     p_run.add_argument("--build-only", action="store_true", help="compile without running")
 
     p_wave = sub.add_parser("wave", help="open the waveform of a previous run")
-    p_wave.add_argument("-t", "--test", required=True)
+    p_wave.add_argument("-t", "--test")
     p_wave.add_argument("--dut")
     p_wave.add_argument("--config")
     p_wave.add_argument("--seed", type=int, default=1)
+    p_wave.add_argument("--run-dir", help="run directory to open (e.g. from a regress report)")
+
+    p_reg = sub.add_parser("regress", help="run a testlist: parallel regression + triage report")
+    p_reg.add_argument("-l", "--testlist", help="testlist yaml (default: regress/testlists/<dut>_smoke.yaml)")
+    p_reg.add_argument("--dut")
+    p_reg.add_argument("--tag", help="comma separated tags; keep jobs matching any")
+    p_reg.add_argument("--exclude-tag", help="comma separated tags to drop")
+    p_reg.add_argument("--jobs", type=int, default=default_jobs())
+    p_reg.add_argument("--retries", type=int, help="retry crash/timeout jobs (default 0)")
+    p_reg.add_argument("--retry-all", action="store_true", help="also retry real FAIL jobs")
+    p_reg.add_argument("--seed-base", type=int, help="override defaults.seed_base")
+    p_reg.add_argument("--timeout", type=int, help="per job timeout in seconds (default 600)")
+    p_reg.add_argument("--wave", action="store_true", help="dump waveform for every job")
+    p_reg.add_argument("--wave-on-fail", action="store_true", help="re-run failing jobs with waveform")
+    p_reg.add_argument("--only-failed", help="re-run only the bad jobs of a previous run id")
+    p_reg.add_argument("--list", action="store_true", help="print the expanded job list and exit")
+    p_reg.add_argument("--junit", help="also write a JUnit XML file")
+    p_reg.add_argument("--all", action="store_true", help="report.md lists every job, not only bad ones")
 
     p_tp = sub.add_parser("testplan", help="validate and render testplan/<dut>_testplan.yaml")
     tp_sub = p_tp.add_subparsers(dest="tp_command", required=True)
@@ -190,7 +241,7 @@ def main(argv=None):
             if args.tp_command == "check":
                 return _cmd_testplan_check(args)
             return _cmd_testplan_md(args)
-        if args.command in ("sync", "lint", "build", "run", "wave"):
+        if args.command in ("sync", "lint", "build", "run", "wave", "regress"):
             return _flow(args)
     except FlowError as e:
         print(f"error: {e}", file=sys.stderr)

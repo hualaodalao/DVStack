@@ -1,6 +1,7 @@
 import re
 import shlex
 import subprocess
+import time
 from pathlib import Path
 
 from . import FlowError
@@ -47,20 +48,17 @@ def plusargs(test: str, config: str, seed: int, tb_cfg: dict, result_file: Path,
     return args
 
 
-def run(root: Path, project: dict, dut: str, config: str, test: str, seed: int,
-        wave: bool = False, timeout: int = 600, strict: bool = False) -> dict:
-    find_test(root, dut, test)
-    backend = get_backend(project["project"]["sim"], load_toolchain())
-    binary = build(root, project, dut, config, strict)
+def simulate(root: Path, project: dict, dut: str, config: str, test: str, seed: int,
+             binary: Path, backend, rd: Path, wave: bool = False, timeout: int = 600) -> dict:
+    """跑一次已编译的仿真：拼 plusargs、写 sim.log、解析 DV_RESULT。回归与 dv run 共用。"""
     tb_cfg = load_tb_config(root, dut, config)
-
-    rd = run_dir(root, dut, config, test, seed)
     rd.mkdir(parents=True, exist_ok=True)
     result_file = rd / "result.yaml"
     log = rd / "sim.log"
-    wave_path = backend.wave_file(rd) if wave else None
-    cmd = backend.run_cmd(binary, plusargs(test, config, seed, tb_cfg, result_file, wave_path))
+    wave_file = backend.wave_file(rd) if wave else None
+    cmd = backend.run_cmd(binary, plusargs(test, config, seed, tb_cfg, result_file, wave_file))
 
+    t0 = time.monotonic()
     timed_out = False
     with log.open("w") as fh:
         try:
@@ -68,22 +66,38 @@ def run(root: Path, project: dict, dut: str, config: str, test: str, seed: int,
                                 timeout=timeout).returncode
         except subprocess.TimeoutExpired:
             rc, timed_out = -1, True
+    seconds = round(time.monotonic() - t0, 3)
 
     text = log.read_text(errors="replace")
     m = DV_RESULT_RE.search(text)
-    if m is None:
-        status, reason = "FAIL", ("timeout" if timed_out else "no DV_RESULT line in sim.log")
+    if timed_out:
+        kind, dv_result, reason = "timeout", (m.group(4) if m else "FAIL"), "timeout"
+    elif m is None:
+        kind, dv_result, reason = "crash", "FAIL", "no DV_RESULT line in sim.log"
+    elif m.group(4) == "PASS" and rc == 0:
+        kind, dv_result, reason = "pass", "PASS", ""
     else:
-        status, reason = m.group(4), ""
-    ok = (status == "PASS" and rc == 0 and not timed_out)
-    print(f"run: {test} cfg={config} seed={seed} -> {'PASS' if ok else 'FAIL'}"
-          f" (dv_result={status}, rc={rc}{', timeout' if timed_out else ''})")
-    print(f"  log: {log}")
-    if wave_path is not None and wave_path.is_file():
-        print(f"  wave: {wave_path}")
-    return {"status": "PASS" if ok else "FAIL", "rc": rc, "run_dir": rd, "log": log,
-            "result": result_file, "wave": wave_path if wave and wave_path.is_file() else None,
-            "timed_out": timed_out, "reason": reason}
+        kind, dv_result, reason = "fail", m.group(4), ""
+    ok = kind == "pass"
+    return {"status": "PASS" if ok else "FAIL", "dv_result": dv_result, "kind": kind,
+            "rc": rc, "run_dir": rd, "log": log, "result": result_file,
+            "wave": wave_file if wave and wave_file.is_file() else None,
+            "timed_out": timed_out, "reason": reason, "seconds": seconds}
+
+
+def run(root: Path, project: dict, dut: str, config: str, test: str, seed: int,
+        wave: bool = False, timeout: int = 600, strict: bool = False) -> dict:
+    find_test(root, dut, test)
+    backend = get_backend(project["project"]["sim"], load_toolchain())
+    binary = build(root, project, dut, config, strict)
+    res = simulate(root, project, dut, config, test, seed, binary, backend,
+                   run_dir(root, dut, config, test, seed), wave, timeout)
+    print(f"run: {test} cfg={config} seed={seed} -> {res['status']}"
+          f" (dv_result={res['dv_result']}, rc={res['rc']}{', timeout' if res['timed_out'] else ''})")
+    print(f"  log: {res['log']}")
+    if res["wave"] is not None:
+        print(f"  wave: {res['wave']}")
+    return res
 
 
 def open_wave(project: dict, wave: Path) -> None:
