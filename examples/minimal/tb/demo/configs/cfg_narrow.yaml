@@ -1,0 +1,5 @@
+# 参数链验证：DEPTH 经 -G 覆盖 demo_top 的 parameter，再传给 demo_wrap 与 demo_reg_slave。
+name: cfg_narrow
+defines:  {}
+params:   { DEPTH: 4 }
+plusargs: {}

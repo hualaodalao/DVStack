@@ -44,7 +44,7 @@ DvStack/
     ├── hdl/
     │   ├── uvm_lib/           # 强约束骨架（§6）：dvstack_pkg.sv、base/ agent/ scoreboard/ coverage/ vip/ clk_rst/、uvm_lib.f、README.md
     │   ├── vip/README.md       # 协议 VIP（可选组件，S3c）
-    │   └── rtl_wrap/README.md  # wrapper/interface/bind 模板（S4）
+    │   └── rtl_wrap/           # wrapper/bind 模板（S4）：wrap.sv.tmpl、bind.sv.tmpl、README.md
     └── templates/
         ├── project/            # user repo 脚手架（§3）：layout.yaml、dv.toml.tmpl、Makefile.tmpl、_meta/
         ├── tb/                 # tb 脚手架：<dut>_if / _pkg / _top / <dut>_tb.f（§3）
@@ -54,7 +54,7 @@ DvStack/
         └── testcase/           # dir/rand/c/formal case 骨架（只实现 hook）
 ```
 
-档位：目录与打包 **已实现**（S1）；`dv --version` / `dv init` **已验证**（干净 venv 装 wheel 后生成 demo）；`hdl/uvm_lib` 骨架 **已实现并在 Verilator 上验证**（S3，`examples/minimal` PASS/FAIL 路径）；`flow/`（sync/lint/build/run/wave）**已实现并在 Verilator 上验证**（S6；VCS backend 命令已实现但**未验证**）；`regress/`（testlist 展开 + 并行调度 + 结果库 + triage）**已实现并在 Verilator 上验证**（S7；VCS 未验证）；`rtl_wrap` **S4**；skills/ 待 story 认领后创建。
+档位：目录与打包 **已实现**（S1）；`dv --version` / `dv init` **已验证**（干净 venv 装 wheel 后生成 demo）；`hdl/uvm_lib` 骨架 **已实现并在 Verilator 上验证**（S3，`examples/minimal` PASS/FAIL 路径）；`flow/`（sync/lint/build/run/wave）**已实现并在 Verilator 上验证**（S6；VCS backend 命令已实现但**未验证**）；`regress/`（testlist 展开 + 并行调度 + 结果库 + triage）**已实现并在 Verilator 上验证**（S7；VCS 未验证）；`rtl_wrap`（wrapper/bind 模板 + 示例 + 接入指南）**已实现并在 Verilator 上验证**（S4；VCS 未验证）；skills/ 待 story 认领后创建。
 
 ---
 
@@ -168,6 +168,10 @@ deps:
 ```
 
 dv 侧引用：`dv.toml [design]` 登记顶层仓库（§5.1）；`dv sync` 递归解析 `deps.yaml` 克隆/切换到 `.dv/designs/<repo>/`，记录到 `dv.lock`；`dv build` 按依赖拓扑序（被依赖者在前）取各仓库 `filelists/<repo>.dv.f`，相对路径改写为绝对路径后生成 `build/<dut>/<cfg>/design.f`。design 内部如何组织目录、是否做 lint/cdc 不在本契约范围内。
+
+**③ 平铺端口接入（wrapper / bind，已实现：S4）**
+
+design 交付的是平铺端口的 Verilog，dv 侧在 `tb/<dut>/wrappers/<dut>_wrap.sv` 写 wrapper 把端口映射到 `<dut>_if`，`<dut>_top` 只例化 wrapper 并下发 vif；模板 `hdl/rtl_wrap/wrap.sv.tmpl`、断言模板 `hdl/rtl_wrap/bind.sv.tmpl`，完整步骤见 `docs/design_onboarding.md`。参数链固定为 `<dut>_top` 的 parameter → wrapper → DUT，由 tb config `params:` 覆盖顶层（§7）；wrapper 内不写死 DUT 参数。bind 文件放 `tb/<dut>/top/` 并写进 `<dut>_tb.f`，不改 design 源码。`tb/<dut>/<dut>_tb.f` 顺序：`<dut>_if.sv` → `<dut>_wrap.sv` → `<dut>_pkg.sv` → `<dut>_top.sv`（bind 追加在末尾）。`dv init` 不渲染 wrapper（脚手架没有真实 DUT 端口），只在 `tb/<dut>/wrappers/` 渲染 `README.md` 指向模板与接入指南。
 
 ---
 
@@ -320,7 +324,7 @@ rst_ns:   100                        # 可选 → +DV_RST_NS
 | `dv coverage` | 合并 + testplan 关联 | S8 |
 | `dv gate` | 四项门禁 | S12 |
 
-flow 产物（S6 as-built）：`build/<dut>/<cfg>/{files.f,build.log,obj_dir/,.build_stamp,dvstack_wave.sv,dvstack_exit.sv}`；`regress/results/runs/<dut>/<cfg>/<test>_s<seed>/{sim.log,result.yaml,trace.vcd|trace.fsdb}`。`dv build` 增量判定用 `.build_stamp`（files.f 内容 + 各源文件 mtime/size 的 sha256；源文件含 filelist 列出的文件与 `+incdir+`/`-y` 目录下的 HDL 文件），不变即跳过编译。波形由 `dv build` 生成的 `dvstack_wave.sv`（bind 到 `<dut>_top`，`+DV_WAVE=<path>` 才落盘）产生；本机 Verilator 缺 lz4 头，`--trace-fst` 不可用，故 Verilator 落 VCD。Verilator 后端另生成 `dvstack_exit.sv`（bind 到 `<dut>_top` 的 `final` 块）：`report_phase` 把判定写进 `dvstack_metrics::exit_status`，`final` 块在最后一拍波形落盘后 flush 并 DPI `_exit(status)`，绕开上游 5.050 在进程析构阶段因 `VlProcess::t_currentp` 悬垂导致的 heap 破坏 abort；`exit_status` 为 -1 时不介入，FAIL 仍走 `$fatal(1)`。
+flow 产物（S6 as-built）：`build/<dut>/<cfg>/{files.f,build.log,obj_dir/,.build_stamp,dvstack_wave.sv,dvstack_exit.sv}`；`regress/results/runs/<dut>/<cfg>/<test>_s<seed>/{sim.log,result.yaml,trace.vcd|trace.fsdb}`。`dv build` 增量判定用 `.build_stamp`（files.f 内容 + 各源文件 mtime/size 的 sha256；源文件含 filelist 列出的文件与 `+incdir+`/`-y` 目录下的 HDL 文件），不变即跳过编译。波形由 `dv build` 生成的 `dvstack_wave.sv`（bind 到 `<dut>_top`，`+DV_WAVE=<path>` 才落盘）产生；本机 Verilator 缺 lz4 头，`--trace-fst` 不可用，故 Verilator 落 VCD。Verilator 后端另生成 `dvstack_exit.sv`（bind 到 `<dut>_top` 的 `final` 块）：`report_phase` 把判定写进 `dvstack_metrics::exit_status`，`final` 块在最后一拍波形落盘后 flush 并 DPI `_exit(status)`，绕开上游 5.050 在进程析构阶段因 `VlProcess::t_currentp` 悬垂导致的 heap 破坏 abort；`exit_status` 为 -1 时不介入，FAIL 仍走 `$fatal(1)`。Verilator 编译命令固定带 `--assert`（S4）：bind 的立即断言生效，断言失败即终止仿真（`%Error … Assertion failed` → `Verilog $stop`）、没有 `DV_RESULT` 行，`dv run` 判 FAIL、回归里 kind 为 `crash`；VCS 侧断言开关未验证。
 
 回归产物（S7 as-built）：`regress/results/<run_id>/{summary.json,report.md}` + `runs/<dut>/<cfg>/<test>_s<seed>[_i<k>]/`；每次回归另往 `regress/results/history.jsonl` 追加一行（run_id、起止、jobs/ok/bad、bad_tests）。判定：kind ∈ `pass`（`DV_RESULT STATUS=PASS` 且 rc=0）/ `fail`（有 `DV_RESULT` 行但 FAIL 或 rc≠0）/ `crash`（无 `DV_RESULT` 行）/ `timeout`；`verdict = ok` 当且仅当 `kind == expect`（`expect: fail` 让负向 case 能进回归）。失败聚类签名 = `kind|首个 UVM_ERROR/UVM_FATAL 的 id|归一化消息`（数字/十六进制/路径替换为占位符）。重试默认 0，且只重试 `crash`/`timeout`（`--retry-all` 放开），每次尝试都记进 `attempts`。`--wave-on-fail` 对不符合期望的 job 用同 seed 复跑一次带波形（落 `runs/…/<job>/wave/`），两次 kind 不一致标 `nondeterministic`；`iterations > 1` 时同一 (test, config, seed) 各次结果不一致同样标 `nondeterministic`。退出码：全部 job `verdict=ok` 为 0，否则 1（build 失败、testlist 非法、lint ERROR 也为 1）。
 
@@ -331,7 +335,7 @@ flow 产物（S6 as-built）：`build/<dut>/<cfg>/{files.f,build.log,obj_dir/,.b
 1. `python3 -m venv .venv && .venv/bin/pip install git+ssh://…/DvStack.git@vX.Y` → `dv --version`（**已验证**：wheel 安装 + `--version`）
 2. `dv init my_dv && cd my_dv` → 编辑 `dv.toml`：duts、components、`[[design]]`（**已验证**：目录与渲染）
 3. `dv sync` → 检查 `dv.lock` 中 UVM / 组件 / design 仓库版本（**已验证**：S6）
-4. 在 `dv.toml [[design]]` 登记设计仓库（`url`+`ref` 或本地 `path`），`dv lint filelist` 确认 filelist 契约；在 `tb/<dut>/wrappers/` 按 rtl_wrap 模板写平铺 wrapper（S4）
+4. 在 `dv.toml [[design]]` 登记设计仓库（`url`+`ref` 或本地 `path`），`dv lint filelist` 确认 filelist 契约；在 `tb/<dut>/wrappers/` 按 rtl_wrap 模板写平铺 wrapper（**已验证**：S4，`examples/minimal` + `docs/design_onboarding.md`）
 5. `tb/<dut>/configs/` 写 config，`tb/<dut>/env/` 按 §6 hook 实现 env（S3）
 6. `tests/<dut>/` 按 §8 命名写 case，在 `testplan/<dut>_testplan.yaml` 登记，`dv testplan check && dv testplan md`（**已验证**：S2）
 7. `dv lint && dv build --dut <dut>` → `dv run -t <test>` → 日志末尾查 `DV_RESULT` 行（**已验证**：S6，Verilator）
@@ -348,6 +352,7 @@ flow 产物（S6 as-built）：`build/<dut>/<cfg>/{files.f,build.log,obj_dir/,.b
 | 2026-12-02 | S3 | §6 更新为 as-built（hook 签名、`+DV_PA_<KEY>`、`DV_RESULT` 判定与 yaml、显式句柄传递、Verilator 约束）；§2/§3 补 `examples/minimal/`、`templates/tb/`、`<dut>_tb.f`；§8 修正 case 文件名示例；RAL / 协议 VIP 导入拆为 S3b / S3c |
 | 2026-12-09 | S6 | §2/§4.1/§5.1/§5.2/§6/§7/§9 更新为 as-built：`flow/` 模块、`dv sync`（UVM 拉取 + 组件 + design url/path + deps 递归）、`dv lint` 6 条规则与 `dv lint filelist`、`dv build`（合并绝对路径 filelist + define 冲突 + 增量）、`dv run`（plusargs 拼装 + 超时 + `DV_RESULT` 判定）、`dv wave`；driver/monitor 新增 `build_extra()` hook；tb config 补 `clk_ns`/`rst_ns`；VCS backend 标未验证；增量判定覆盖 `+incdir+`/`-y` 目录下的 HDL 文件；新增 Verilator `dvstack_exit.sv` 退出 hook（绕开上游 5.050 析构阶段 heap 破坏 abort） |
 | 2026-12-09 | S7 | §7/§8/§9/§12.4 更新为 as-built：新增 `src/dvstack/regress/`（testlist / runner / result / triage / report）与 `dv regress`（testlist 展开 test × config × seed × iteration、tag 过滤、串行预 build + 线程池并行、crash/timeout 重试、`expect: fail`、`--wave-on-fail` 与 nondeterministic 标记、失败聚类、`summary.json` + `report.md` + `history.jsonl` + `--junit`、`--only-failed`）；`flow/run.py` 拆出 `simulate()`（`dv run` 行为不变）；`dv wave` 新增 `--run-dir`；testlist schema 补 `seed_base`/`iterations`/`tags`/`retries`/`timeout`/`expect` 并对未知字段报错 |
+| 2026-12-09 | S4 | §2/§4.3/§9/§10 更新为 as-built：新增 `hdl/rtl_wrap/{wrap.sv.tmpl,bind.sv.tmpl}` 与 README（if 模板仍以 `templates/tb/if.sv.tmpl` 为唯一真源）；Verilator 编译命令加 `--assert`；`examples/minimal` 改为 wrapper 接入（`tb/demo/wrappers/demo_wrap.sv`、`demo_top` 参数链、`tb/demo/top/demo_sva_bind.sv`、`cfg_narrow.yaml` 核对 `-G` 参数链），三条用例与 smoke 回归行为不变；`dv init` 渲染 `tb/<dut>/wrappers/README.md`，`<dut>_tb.f` 模板修正合并顺序注释并加注释掉的 wrapper 行；新增 `docs/design_onboarding.md`；review checklist 补 wrapper/参数链/bind 检查项 |
 
 ---
 

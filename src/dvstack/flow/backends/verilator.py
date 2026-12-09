@@ -28,6 +28,7 @@ class VerilatorBackend(Backend):
         return [
             "verilator", "--binary", "-j", jobs,
             "-Wno-fatal", "-Wno-lint", "-Wno-width",
+            "--assert",
             "--trace",
             "--top-module", top,
             "--Mdir", str(build_dir / "obj_dir"),

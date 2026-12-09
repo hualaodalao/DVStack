@@ -1,6 +1,7 @@
-// ${dut} tb 文件清单。dv build 在其前面自动加入 uvm_pkg 与 hdl/uvm_lib/uvm_lib.f，在其后面加入 RTL 与 case 文件。
-// 路径相对 tb/${dut}/。
+// ${dut} tb 文件清单。路径相对 tb/${dut}/。
+// dv build 合并顺序：uvm → uvm_lib → components → design（dv.toml [[design]] 的 <repo>.dv.f）→ 本文件 → tests。
 +incdir+top
 top/${dut}_if.sv
+// wrappers/${dut}_wrap.sv
 env/${dut}_pkg.sv
 top/${dut}_top.sv

@@ -85,7 +85,7 @@ testplan → testcase → testbench → regression → coverage → formal → r
 | S3 | UVM 强约束骨架（hdl/uvm_lib）✅ | S1 | 3 |
 | S3b | RAL（SystemRDL → uvm_reg） | S3,S6 | 3 |
 | S3c | 协议 VIP 导入与加载 | S1,S6 | 3 |
-| S4 | RTL 导入契约与 wrapper 模板 | S1 | 1,3 |
+| S4 | RTL 导入契约与 wrapper 模板 ✅ | S1 | 1,3 |
 | S5 | C/SystemC 辅助 case 集成 | S3 | 4 |
 | S6 | Python 构建/运行流程 ✅ | S3,S4 | 5 |
 | S7 | Python 回归引擎 ✅ | S6 | 5 |
@@ -184,11 +184,11 @@ flowchart TD
 - **技术要点**：骨架只约束接入方式（显式 cfg 句柄、adapter convert），不规定 VIP 内部结构。
 - **依赖**：S1, S6。
 
-### S4 RTL 导入契约与 wrapper 模板
+### S4 RTL 导入契约与 wrapper 模板 ✅ 已完成
 - **目标**：design 仓库契约落地 + 平铺端口 wrapper 模板。
-- **任务**：① design 契约骨架与 `deps.yaml` 递归导入规则；② `dv lint filelist` 三条规则；③ `<dut>_wrap.sv` / `<dut>_if.sv` / bind 模板与示例；④ 接入指南。
-- **验收边界**：一个示例 design 仓库通过 `dv lint filelist`，wrapper 模板渲染后可编译。
-- **技术要点**：不做 Chisel 对接；design 内部目录/lint/cdc 不规定；define 允许在 design filelist。
+- **任务**：① design 契约骨架与 `deps.yaml` 递归导入规则（S1/S6 已落地）；② `dv lint filelist` 三条规则（S6 已落地）；③ `<dut>_wrap.sv` / bind 模板与示例；④ 接入指南。
+- **验收边界**：`examples/minimal` 用 wrapper 接入 DUT 后 `dv lint` / `dv lint filelist` / `dv build` / `dv run` / `dv regress` 全绿且行为不变；参数链 `cfg_narrow`（`-GDEPTH=4`）改到 DUT；bind 断言正例不触发、负向触发且退出码非 0；`dv init` 脚手架端到端 PASS。计划：`.agent/plan-s4-rtl-wrap.md`（as-built）。
+- **技术要点**：不做 Chisel 对接；design 内部目录/lint/cdc 不规定；define 允许在 design filelist；if 模板以 `templates/tb/if.sv.tmpl` 为唯一真源；Verilator 编译固定加 `--assert`；`dv init` 只渲染 `tb/<dut>/wrappers/README.md`。
 - **依赖**：S1。
 
 ### S5 C/SystemC 辅助 case 集成

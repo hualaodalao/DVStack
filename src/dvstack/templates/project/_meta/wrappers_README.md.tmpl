@@ -1,0 +1,7 @@
+# ${dut} wrappers
+
+平铺端口 wrapper 放这里：把 design 交付的平铺端口映射到 ${dut}_if，只做端口映射。
+
+- 模板：dvstack 包内 hdl/rtl_wrap/wrap.sv.tmpl
+- 步骤与端口映射表：docs/design_onboarding.md
+- 引入方式：写进 tb/${dut}/${dut}_tb.f，顺序在 ${dut}_if.sv 之后、${dut}_pkg.sv 之前

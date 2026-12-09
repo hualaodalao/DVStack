@@ -5,10 +5,12 @@ module ${dut}_top;
   ${dut}_if dif ();
   assign dif.clk = clk_rst_if.clk;
 
-  // TODO: 例化 DUT；RTL 由 dv build 按 dv.toml [[design]] 的 <repo>.dv.f 带入
-  // ${dut}_u_dut u_dut (
-  //   .clk  (clk_rst_if.clk),
-  //   .rst_n(clk_rst_if.rst_n)
+  // DUT 由 tb/${dut}/wrappers/${dut}_wrap.sv 接入（模板：hdl/rtl_wrap/wrap.sv.tmpl）。
+  // 参数链：tb config params: → -G / -pvalue+ 覆盖本模块 parameter → wrapper → DUT；
+  // 需要参数时给本模块加 parameter 头，wrapper 与 DUT 的 parameter 同名。
+  // ${dut}_wrap u_wrap (
+  //   .clk_rst_if(clk_rst_if),
+  //   .dif      (dif)
   // );
 
   initial begin

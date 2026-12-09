@@ -1,7 +1,8 @@
 # smoke 回归。注意 demo_tp01_02_dir_01 是 negative case，预期 FAIL。
+# configs 显式指定 cfg_example：cfg_narrow 只用于核对参数链，多一个 config 会多一次全量编译。
 dut: demo
 tier: smoke
-defaults: {configs: all, seeds: 1}
+defaults: {configs: [cfg_example], seeds: 1}
 tests:
   - test: demo_tp01_01_dir_01
     tp: TP-demo-01.01

@@ -26,6 +26,9 @@
 - [ ] config 对象完整：所有 case 可变项都来自 cfg，代码里无 plusarg/宏字面量
 - [ ] clock/reset/timeout 由基类统一管理；每个 case 结束有明确结束条件，不靠 timeout 过
 - [ ] wrapper 按模板编写，端口与 design `filelists/<repo>.dv.f` 顶层模块一致
+- [ ] wrapper 只做端口映射：无 `always`/`initial`/class/plusarg；`<dut>_top` 不直接例化 DUT
+- [ ] 参数链完整：`<dut>_top` parameter → wrapper → DUT，tb config `params:` 能改到 DUT（`build.log` 里核对 `-G`）
+- [ ] bind 断言在 `tb/<dut>/top/` 并写进 `<dut>_tb.f`；断言失败不自己结束仿真
 - [ ] 至少一个 case 端到端 PASS 并输出 `DV_RESULT`
 
 ---

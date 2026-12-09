@@ -134,6 +134,7 @@ class BackendCmdTest(unittest.TestCase):
         b = VerilatorBackend(load_toolchain())
         cmd = b.build_cmd(Path("/b"), Path("/b/files.f"), "demo_top", {"DEPTH": 8})
         self.assertEqual(cmd[:2], ["verilator", "--binary"])
+        self.assertIn("--assert", cmd)
         self.assertIn("--top-module", cmd)
         self.assertIn("demo_top", cmd)
         self.assertIn("-GDEPTH=8", cmd)

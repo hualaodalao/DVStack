@@ -30,6 +30,8 @@ class InitTest(unittest.TestCase):
         self.assertIn('name = "demo_dv"', toml)
         self.assertIn('duts  = ["workerbee"]', toml)
         self.assertTrue((self.root / "tb/workerbee/configs/cfg_example.yaml").is_file())
+        self.assertIn("hdl/rtl_wrap/wrap.sv.tmpl",
+                      (self.root / "tb/workerbee/wrappers/README.md").read_text())
         for f in ["top/workerbee_if.sv", "top/workerbee_top.sv", "env/workerbee_pkg.sv", "workerbee_tb.f"]:
             self.assertTrue((self.root / "tb/workerbee" / f).is_file(), f)
         pkg = (self.root / "tb/workerbee/env/workerbee_pkg.sv").read_text()

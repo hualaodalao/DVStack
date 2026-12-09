@@ -1,0 +1,37 @@
+// ${dut} wrapper：把 design 交付的平铺端口映射到 ${dut}_if。
+// 只做端口映射：不写行为逻辑（always/initial）、不写 class、不写 plusarg。
+// 用法：复制到 tb/${dut}/wrappers/${dut}_wrap.sv，把 ${dut} 换成 dut 名，按映射表补全端口，
+// 再写进 tb/${dut}/${dut}_tb.f（顺序在 ${dut}_if.sv 之后、${dut}_pkg.sv 之前）。
+//
+// 端口映射表（逐行核对；dv build 用 -Wno-lint，漏接端口不会报错，用
+// `verilator --lint-only -Wall <files> --top-module ${dut}_top` 手动查）：
+//   DUT 端口   方向  位宽          if 信号           备注
+//   clk       in    1            clk_rst_if.clk    由 top 从 dvstack_clk_rst_if 引入
+//   rst_n     in    1            clk_rst_if.rst_n
+//   wr        in    1            dif.wr
+//   addr      in    [7:0]        dif.addr
+//   wdata     in    [WIDTH-1:0]  dif.wdata
+//   rdata     out   [WIDTH-1:0]  dif.rdata
+//
+// 参数链：tb config params: → -G / -pvalue+ 覆盖 ${dut}_top 的 parameter → 本模块 → DUT。
+// parameter 与 DUT 同名、同默认值；这里不写死数值，${dut}_if 的信号位宽要与参数一致。
+module ${dut}_wrap #(
+  parameter int WIDTH = 8,
+  parameter int DEPTH = 8
+) (
+  dvstack_clk_rst_if clk_rst_if,
+  ${dut}_if          dif
+);
+  // TODO: 换成 design 顶层模块名
+  ${dut}_dut #(
+    .WIDTH(WIDTH),
+    .DEPTH(DEPTH)
+  ) u_dut (
+    .clk   (clk_rst_if.clk),
+    .rst_n (clk_rst_if.rst_n),
+    .wr    (dif.wr),
+    .addr  (dif.addr),
+    .wdata (dif.wdata),
+    .rdata (dif.rdata)
+  );
+endmodule

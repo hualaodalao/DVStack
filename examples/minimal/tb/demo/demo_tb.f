@@ -2,5 +2,7 @@
 +incdir+top
 +incdir+env
 top/demo_if.sv
+wrappers/demo_wrap.sv
 env/demo_pkg.sv
 top/demo_top.sv
+top/demo_sva_bind.sv

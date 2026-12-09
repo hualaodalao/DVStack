@@ -1,0 +1,38 @@
+// ${dut} 断言 bind：挂在 DUT 模块上，不改 design 源码。
+// 用法：复制到 tb/${dut}/top/${dut}_sva_bind.sv，把 ${dut} 换成 dut 名，写进 tb/${dut}/${dut}_tb.f。
+// 立即断言在 Verilator（dv build 固定加 --assert）与 VCS 都生效；
+// 并发 SVA（assert property）与 covergroup 只在 VCS 生效，Verilator 5.050 不采集 covergroup。
+// 断言失败不要自己结束仿真（dv lint 禁止用户代码出现仿真结束类系统任务），失败即由仿真器终止，退出码非 0。
+module ${dut}_sva (
+  input logic       clk,
+  input logic       rst_n,
+  input logic       wr,
+  input logic [7:0] addr,
+  input logic [7:0] wdata,
+  input logic [7:0] rdata
+);
+  logic       prev_rst_n = 1'b0;
+  logic       prev_wr    = 1'b0;
+  logic [7:0] prev_addr  = '0;
+  logic [7:0] prev_wdata = '0;
+
+  always @(posedge clk) begin
+    prev_rst_n <= rst_n;
+    prev_wr    <= wr;
+    prev_addr  <= addr;
+    prev_wdata <= wdata;
+    // 写脉冲结束的下一拍，同地址读回值必须等于刚写入的值
+    if (rst_n && prev_rst_n && prev_wr && !wr && addr == prev_addr)
+      assert (rdata == prev_wdata);
+  end
+endmodule
+
+// TODO: 换成 design 顶层模块名；需要跟随 DUT 参数时写成 #(.DEPTH(DEPTH))
+bind ${dut}_dut ${dut}_sva u_${dut}_sva (
+  .clk   (clk),
+  .rst_n (rst_n),
+  .wr    (wr),
+  .addr  (addr),
+  .wdata (wdata),
+  .rdata (rdata)
+);
