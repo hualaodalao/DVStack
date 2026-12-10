@@ -4,6 +4,10 @@ package demo_pkg;
   `include "uvm_macros.svh"
   import dvstack_pkg::*;
 
+  // C golden（c_cases/demo/golden/demo_golden.c）
+  import "DPI-C" function void demo_model_write(input int unsigned addr, input int unsigned data);
+  import "DPI-C" function int unsigned demo_model_read(input int unsigned addr);
+
   typedef class demo_env;
 
   class demo_txn extends uvm_sequence_item;
@@ -116,13 +120,57 @@ package demo_pkg;
     function new(string name = "sb", uvm_component parent = null);
       super.new(name, parent);
     endfunction
-    // 期望来自 driver 的写入值；实际为 monitor 看到的写入值 + 下一拍读回值，三者都须一致
+    // 期望来自 driver/桥的写入值；读回值由 C golden 按写入顺序推算，三者都须一致
     virtual function bit compare(demo_txn expected, demo_txn actual);
-      return (expected.addr == actual.addr) && (expected.data == actual.data) && (actual.rdata == actual.data);
+      int unsigned exp_rdata;
+      demo_model_write(expected.addr, expected.data);
+      exp_rdata = demo_model_read(actual.addr);
+      return (expected.addr == actual.addr) && (expected.data == actual.data)
+             && (actual.rdata == exp_rdata[7:0]);
     endfunction
     virtual function string item_str(demo_txn t);
       return t.convert2string();
     endfunction
+  endclass
+
+  // C 驱动桥：与 demo_driver 同构的写时序，期望事务写进 scoreboard.exp_imp
+  class demo_c_bridge extends dvstack_c_bridge_base;
+    `uvm_component_utils(demo_c_bridge)
+    virtual demo_if vif;
+    virtual dvstack_clk_rst_if cr_vif;
+    demo_scoreboard sb;
+
+    function new(string name = "cbridge", uvm_component parent = null);
+      super.new(name, parent);
+    endfunction
+
+    virtual task wait_ready();
+      wait (cr_vif.rst_n === 1'b1);
+    endtask
+
+    virtual task wait_tick();
+      @(negedge vif.clk);
+    endtask
+
+    // negedge 置 wr=1 → 下一个 posedge 写入 → negedge 撤 wr（addr 保持到 monitor 采完读回值）
+    virtual task c_write32(int unsigned addr, int unsigned data);
+      demo_txn t = demo_txn::type_id::create("t");
+      t.addr = addr[7:0];
+      t.data = data[7:0];
+      sb.exp_imp.write(t);
+      vif.wr    <= 1'b1;
+      vif.addr  <= addr[7:0];
+      vif.wdata <= data[7:0];
+      @(negedge vif.clk);
+      vif.wr    <= 1'b0;
+    endtask
+
+    virtual task c_read32(int unsigned addr, output int unsigned data);
+      vif.wr   <= 1'b0;
+      vif.addr <= addr[7:0];
+      @(negedge vif.clk);
+      data = {24'h0, vif.rdata};
+    endtask
   endclass
 
   class demo_coverage extends dvstack_coverage_base #(demo_txn);
@@ -148,7 +196,9 @@ package demo_pkg;
     demo_agent agt;
     demo_scoreboard sb;
     demo_coverage cov;
+    demo_c_bridge cbridge;
     virtual demo_if vif;                     // 由 test 在创建后直接赋值
+    virtual dvstack_clk_rst_if cr_vif;       // 同上，c bridge 等复位释放用
     function new(string name = "env", uvm_component parent = null);
       super.new(name, parent);
     endfunction
@@ -157,6 +207,11 @@ package demo_pkg;
       agt.vif = vif;
       sb  = demo_scoreboard::type_id::create("sb", this);
       cov = demo_coverage::type_id::create("cov", this);
+      cbridge = demo_c_bridge::type_id::create("cbridge", this);
+      cbridge.vif = vif;
+      cbridge.cr_vif = cr_vif;
+      cbridge.sb = sb;
+      cbridge.cfg = cfg;
     endfunction
     virtual function void connect_extra();
       demo_driver drv;

@@ -70,7 +70,16 @@ endclass
 | c（C-driven） | 软件/集成、算法对照 | C golden 经 DPI-C 供 scoreboard；自检查 C 测试经状态寄存器回报 | C 测试 PASS/FAIL 寄存器 + 联合 scoreboard |
 | formal | 控制逻辑、连接性 | property（immediate assertion 起步） | sby proof/CEX |
 
-C golden 骨架放 `c_cases/<dut>/golden/`，自检查 C 测试放 `c_cases/<dut>/selftest/<case>/`，公共头放 `c_cases/<dut>/common/`。
+C golden 骨架放 `c_cases/<dut>/golden/`，自检查 C 测试放 `c_cases/<dut>/selftest/<case>/<case>.c`，公共头放 `c_cases/<dut>/common/`。
+
+### 3.1 c case 的四件套（S5 已实现）
+
+1. **C 测试**：`c_cases/<dut>/selftest/<case>/<case>.c`，入口 `int <case>_main(void)`；只用 `dv_write32` / `dv_read32` / `dv_status`（`#include "dvstack_c_plat.h"`）；结论必须 `dv_status(DV_STATUS_PASS | DV_STATUS_FAIL)`；DPI 可见符号带 `DVSTACK_C_API`；不 include 仿真器头、不定义 `main`。
+2. **SV case**：`tests/<dut>/c/<case>.sv`，在 `set_config()` 里 `cfg.is_active = 0`（总线由桥驱动，agent 只留 monitor），`run_test_sequence()` 留空（桥自己管 objection）；不需要引用 `<case>_main`。
+3. **桥**：`tb/<dut>/env/` 里写 `dvstack_c_bridge_base` 子类，只实现 `wait_ready()` / `wait_tick()` / `c_write32()` / `c_read32()` 四个 hook；env 在 `create_components()` 里创建并直接赋 `cfg`，期望事务照 driver 的方式写 `sb.exp_imp`。
+4. **登记**：testplan 的 `method:` 含 `c` 且 `cases:` 列出该 case，testlist 带 `tp`；`dv lint` 会检查 C1–C6 与"c case 必须有 selftest 入口"。
+
+完整说明与排错见 `docs/c_case_guide.md`。
 
 ---
 

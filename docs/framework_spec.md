@@ -32,13 +32,13 @@ DvStack/
 ├── pyproject.toml              # name dvstack, script dv；package data: hdl/** templates/** *.yaml
 ├── Makefile                    # install / test / package
 ├── docs/framework_spec.md      # 本 spec
-├── docs/methodology.md  testcase_guide.md  review_checklist.md  formal_guide.md  coverage_guide.md  gate_guide.md
+├── docs/methodology.md  testcase_guide.md  review_checklist.md  formal_guide.md  coverage_guide.md  gate_guide.md  c_case_guide.md
 ├── tests/                      # framework 自测（unittest）
 ├── examples/minimal/           # 骨架最小可运行示例（不随 wheel 打包；S6 flow 的首个验证对象）
 ├── .agent/CONTEXT.md           # plan-s1/s2/s3、spike 报告
 └── src/dvstack/
     ├── __init__.py  cli.py  init.py  testplan.py
-    ├── flow/                    # S6：config / toolchain / sync / lint / filelist / build / run + backends/
+    ├── flow/                    # S6：config / toolchain / sync / lint / filelist / build / run + backends/；S5：csrc
     ├── regress/                 # S7：testlist / runner / result / triage / report
     ├── formal/                  # S9：plan / elab / sby / runner / result
     ├── coverage/                # S8：dat / scope / plan / result / report / runner
@@ -46,7 +46,8 @@ DvStack/
     ├── toolchain.yaml          # §4.1
     ├── components.yaml        # §4.2
     ├── hdl/
-    │   ├── uvm_lib/           # 强约束骨架（§6）：dvstack_pkg.sv、base/ agent/ scoreboard/ coverage/ vip/ clk_rst/、uvm_lib.f、README.md
+    │   ├── uvm_lib/           # 强约束骨架（§6）：dvstack_pkg.sv、base/ agent/ scoreboard/ coverage/ vip/ clk_rst/ c/、uvm_lib.f、README.md
+    │   ├── c/                 # C 平台 API（S5，§16）：dvstack_c_plat.h、dvstack_c_plat.c
     │   ├── vip/README.md       # 协议 VIP（可选组件，S3c）
     │   └── rtl_wrap/           # wrapper/bind 模板（S4）：wrap.sv.tmpl、bind.sv.tmpl、README.md
     └── templates/
@@ -58,7 +59,7 @@ DvStack/
         └── testcase/           # dir/rand/c/formal case 骨架（只实现 hook）
 ```
 
-档位：目录与打包 **已实现**（S1）；`dv --version` / `dv init` **已验证**（干净 venv 装 wheel 后生成 demo）；`hdl/uvm_lib` 骨架 **已实现并在 Verilator 上验证**（S3，`examples/minimal` PASS/FAIL 路径）；`flow/`（sync/lint/build/run/wave）**已实现并在 Verilator 上验证**（S6；VCS backend 命令已实现但**未验证**）；`regress/`（testlist 展开 + 并行调度 + 结果库 + triage）**已实现并在 Verilator 上验证**（S7；VCS 未验证）；`rtl_wrap`（wrapper/bind 模板 + 示例 + 接入指南）**已实现并在 Verilator 上验证**（S4；VCS 未验证）；`coverage/`（dat 解析合并 + scope + testplan 对账 + 阈值 + 报告）**已实现并在 Verilator 上验证**（S8；VCS 未实现，按后端契约报"未实现"）；`gate/`（四项门禁 + waiver + 签核报告）**已实现并在 Verilator 上验证**（S12，纯读已有产物，不依赖仿真器）；skills/ 待 story 认领后创建。
+档位：目录与打包 **已实现**（S1）；`dv --version` / `dv init` **已验证**（干净 venv 装 wheel 后生成 demo）；`hdl/uvm_lib` 骨架 **已实现并在 Verilator 上验证**（S3，`examples/minimal` PASS/FAIL 路径）；`flow/`（sync/lint/build/run/wave）**已实现并在 Verilator 上验证**（S6；VCS backend 命令已实现但**未验证**）；`regress/`（testlist 展开 + 并行调度 + 结果库 + triage）**已实现并在 Verilator 上验证**（S7；VCS 未验证）；`rtl_wrap`（wrapper/bind 模板 + 示例 + 接入指南）**已实现并在 Verilator 上验证**（S4；VCS 未验证）；`coverage/`（dat 解析合并 + scope + testplan 对账 + 阈值 + 报告）**已实现并在 Verilator 上验证**（S8；VCS 未实现，按后端契约报"未实现"）；`gate/`（四项门禁 + waiver + 签核报告）**已实现并在 Verilator 上验证**（S12，纯读已有产物，不依赖仿真器）；C 辅助 case（`hdl/c/` 平台层 + `uvm_lib/c/` 桥 + `flow/csrc.py` + `dv lint` C1–C6）**已实现并在 Verilator 上验证**（S5；VCS 未验证；平台层用 pthread，Windows/MSVC 不支持）；skills/ 待 story 认领后创建。
 
 ---
 
@@ -81,9 +82,10 @@ DvStack/
 │   └── soc/               # SoC 级，同结构
 ├── tests/<dut>/            # directed/ random/ c/ formal/，文件名见 §8
 ├── c_cases/<dut>/
+│   ├── README.md          # dv init 渲染：目录与入口符号契约（§16）
 │   ├── common/            # 公共头、linker/startup
-│   ├── golden/            # DPI-C golden
-│   └── selftest/<test_id>/ # 自检查 C 测试
+│   ├── golden/            # DPI-C golden（普通 C 函数，由 tb/<dut>/** import）
+│   └── selftest/<case>/<case>.c   # 自检查 C 测试；入口 int <case>_main(void)
 ├── formal/                # <dut>.yaml（top + 默认设置）+ README；运行产物 formal/results/（gitignore）
 ├── regress/testlists/     # <dut>_<tier>.yaml
 ├── build/                 # flow 产物，gitignore
@@ -95,7 +97,7 @@ DvStack/
     └── designs/<repo>/    # design 仓库 checkout（§4.3）
 ```
 
-档位：**已实现**（`dv init` 由 `templates/project/layout.yaml` 生成，S1；tb 脚手架 if/pkg/top/filelist S3 补齐，产物在骨架上可编译可运行）；config 文件已生成示例，flow 行为 S6。
+档位：**已实现**（`dv init` 由 `templates/project/layout.yaml` 生成，S1；tb 脚手架 if/pkg/top/filelist S3 补齐，产物在骨架上可编译可运行）；config 文件已生成示例，flow 行为 S6；`c_cases/<dut>/README.md` 与 c case 真骨架 S5 补齐。
 
 ---
 
@@ -257,6 +259,7 @@ hook 签名、plusarg 约定与禁止项的完整版在 `src/dvstack/hdl/uvm_lib
 | `dvstack_scoreboard_base #(T)` | `exp_imp`/`act_imp`、期望队列、in-order 比对、mismatch 计入 `dvstack_metrics` | `compare()` `item_str()` |
 | `dvstack_coverage_base #(T)` | `uvm_subscriber` 接口 | `sample()` |
 | `dvstack_vip_adapter #(VIP_TXN, DV_TXN)` | 三方 tx 转出 `ap` | `convert()` |
+| `dvstack_c_bridge_base`（S5） | C 线程生命周期、每拍轮询平台请求、objection、把 C 状态写进 `dvstack_metrics::c_status` | `wait_ready()` `wait_tick()` `c_write32(addr,data)` `c_read32(addr,output data)` |
 
 三层约束：① 流程方法在基类封住（骨架类不用 `final`；模块级 `final` 块可用，`dv build` 生成的 `dvstack_exit.sv` 用它；基类 fail-loud：`build_env()` 未给 `env` 赋值则 build_phase 立即 `UVM_FATAL`），用户只实现 hook；② `dv lint`（已实现）做 6 条正则级结构检查——test 文件恰好一个类且类名 = 文件名、直接或经另一个 test 继承 `dvstack_base_test`；不覆盖 phase 方法；`run_test()` 只在 `tb/<dut>/top/<dut>_top.sv`、`$finish`/`$fatal` 禁用；不写 `$value$plusargs`/`$test$plusargs`；config_db scope 不含通配；import 非 `duts` 的 `<name>_pkg` 记 WARN——ERROR 时 `dv build` 拒绝编译；③ 结果行格式固定：
 
@@ -264,7 +267,7 @@ hook 签名、plusarg 约定与禁止项的完整版在 `src/dvstack/hdl/uvm_lib
 DV_RESULT: TEST=<test_id> CONFIG=<cfg> SEED=<seed> STATUS=<PASS|FAIL>
 ```
 
-`STATUS=FAIL` 条件：`UVM_ERROR + UVM_FATAL > 0` 或 `dvstack_metrics::mismatches > 0`。`+DV_RESULT_FILE` 指定路径时同时写 yaml（test/config/seed/status/compared/mismatches/uvm_errors），regress 只解析该行判定 pass/fail。判定结果同时写入 `dvstack_metrics::exit_status`（0/1，未跑到 report_phase 为 -1），供 `dv build` 生成的 `dvstack_exit.sv` 在进程退出前使用。
+`STATUS=FAIL` 条件：`UVM_ERROR + UVM_FATAL > 0` 或 `dvstack_metrics::mismatches > 0`，或（S5）`dvstack_metrics::c_status` 为 FAIL、或 case 名 kind 为 `c` 而未回报 PASS。`+DV_RESULT_FILE` 指定路径时同时写 yaml（test/config/seed/status/compared/mismatches/uvm_errors/c_status），regress 只解析该行判定 pass/fail。判定结果同时写入 `dvstack_metrics::exit_status`（0/1，未跑到 report_phase 为 -1），供 `dv build` 生成的 `dvstack_exit.sv` 在进程退出前使用。
 
 传递约定：cfg / vif 用显式句柄（`env.cfg = cfg`、`agt.vif = vif`、`denv.vif = vif`），漏传立即 fatal；config_db 只用于 top → test 的 vif 分发（scope 固定 `"uvm_test_top"`，key 精确名 `clk_rst_vif` / `vif`）。`dvstack_metrics` 为静态类（一次仿真一个总结果）。
 
@@ -322,11 +325,11 @@ rst_ns:   100                        # 可选 → +DV_RST_NS
 | `dv --version` | 输出 framework 版本 | 已验证（S1） |
 | `dv init [path] --dut <name>` | 由 templates/project 生成 user repo，已存在 dv.toml 则拒绝 | 已验证（S1） |
 | `dv sync` | 拉取 UVM 源码与 components，导入 design 仓库，写 dv.lock | 已验证（S6，Verilator + 本地/git design） |
-| `dv lint` | 结构检查 6 条（基类继承、phase 覆盖、plusarg 字面量、config_db 通配等） | 已验证（S6） |
+| `dv lint` | 结构检查 6 条（基类继承、phase 覆盖、plusarg 字面量、config_db 通配等）+ C 辅助 case 规则 C1–C6（§16） | 已验证（S6；C 规则 S5） |
 | `dv testplan check [file]` | 校验 testplan（§12.3 规则）、孤儿 case、testlist 引用；默认 `testplan/*_testplan.yaml` | 已验证（S2） |
 | `dv testplan md [--out F] [file]` | 渲染 Markdown 视图（派生，不提交） | 已验证（S2） |
 | `dv lint filelist` | 只检查 design 仓库 `filelists/<repo>.dv.f` 契约（§4.3 三条规则） | 已验证（S6） |
-| `dv build [--dut --config] [--cov]` | lint → 生成 `build/<dut>/<cfg>/files.f` → 编译（增量）；`--cov` 编 coverage 变体 `build/<dut>/<cfg>/cov/` | 已验证（S6，Verilator；VCS 未验证；`--cov` S8） |
+| `dv build [--dut --config] [--cov]` | lint → 生成 `build/<dut>/<cfg>/files.f` → 编译（增量）；`--cov` 编 coverage 变体 `build/<dut>/<cfg>/cov/`；存在 `c_cases/<dut>/` 时生成 C 控制源并把 C 源挂到编译命令行（§16） | 已验证（S6，Verilator；VCS 未验证；`--cov` S8；C 挂接 S5） |
 | `dv run -t <test> [--config --seed --wave --timeout --build-only --cov]` | 未编译先 build，跑单 test，解析 `DV_RESULT` 决定退出码；`--cov` 在 run 目录写 `coverage.dat` | 已验证（S6，Verilator；`--cov` S8） |
 | `dv wave [--dut --config -t --seed]` | 打开最近一次 run 的波形（verilator→surfer；vcs→verdi） | 已实现（S6；viewer 未在 CI 验证） |
 | `dv wave --run-dir <dir>` | 打开指定 run 目录的波形（回归报告里的复现命令） | 已验证（S7，Verilator + surfer） |
@@ -336,7 +339,7 @@ rst_ns:   100                        # 可选 → +DV_RST_NS
 | `dv coverage [--dut --config --run-id --dat --all-configs --annotate --list]` | 合并 run 的 dat → scope 过滤 → code 统计 → testplan 对账 → 阈值判定 → 工具原生产物 + dv 报告 | 已验证（S8，Verilator；VCS 未实现） |
 | `dv gate [--dut --tier --regress --formal --coverage --list]` | 签核门禁：只读 regress / coverage / formal 已有产物 + testplan + `signoff/<dut>.yaml`，四项判定 + waiver 匹配，出 summary/report | 已验证（S12，纯读产物，不重跑） |
 
-flow 产物（S6 as-built）：`build/<dut>/<cfg>/{files.f,build.log,obj_dir/,.build_stamp,dvstack_wave.sv,dvstack_exit.sv}`；`regress/results/runs/<dut>/<cfg>/<test>_s<seed>/{sim.log,result.yaml,trace.vcd|trace.fsdb}`。`dv build` 增量判定用 `.build_stamp`（files.f 内容 + 各源文件 mtime/size 的 sha256；源文件含 filelist 列出的文件与 `+incdir+`/`-y` 目录下的 HDL 文件），不变即跳过编译。波形由 `dv build` 生成的 `dvstack_wave.sv`（bind 到 `<dut>_top`，`+DV_WAVE=<path>` 才落盘）产生；本机 Verilator 缺 lz4 头，`--trace-fst` 不可用，故 Verilator 落 VCD。Verilator 后端另生成 `dvstack_exit.sv`（bind 到 `<dut>_top` 的 `final` 块）：`report_phase` 把判定写进 `dvstack_metrics::exit_status`，`final` 块在最后一拍波形落盘后 flush 并 DPI `_exit(status)`，绕开上游 5.050 在进程析构阶段因 `VlProcess::t_currentp` 悬垂导致的 heap 破坏 abort；`exit_status` 为 -1 时不介入，FAIL 仍走 `$fatal(1)`。Verilator 编译命令固定带 `--assert`（S4）：bind 的立即断言生效，断言失败即终止仿真（`%Error … Assertion failed` → `Verilog $stop`）、没有 `DV_RESULT` 行，`dv run` 判 FAIL、回归里 kind 为 `crash`；VCS 侧断言开关未验证。
+flow 产物（S6 as-built）：`build/<dut>/<cfg>/{files.f,build.log,obj_dir/,.build_stamp,dvstack_wave.sv,dvstack_exit.sv}`；`regress/results/runs/<dut>/<cfg>/<test>_s<seed>/{sim.log,result.yaml,trace.vcd|trace.fsdb}`。`dv build` 增量判定用 `.build_stamp`（files.f 内容 + 各源文件 mtime/size 的 sha256；源文件含 filelist 列出的文件与 `+incdir+`/`-y` 目录下的 HDL 文件），不变即跳过编译。波形由 `dv build` 生成的 `dvstack_wave.sv`（bind 到 `<dut>_top`，`+DV_WAVE=<path>` 才落盘）产生；本机 Verilator 缺 lz4 头，`--trace-fst` 不可用，故 Verilator 落 VCD。Verilator 后端另生成 `dvstack_exit.sv`（bind 到 `<dut>_top` 的 `final` 块）：`report_phase` 把判定写进 `dvstack_metrics::exit_status`，`final` 块在最后一拍波形落盘后 flush 并 DPI `_exit(status)`，绕开上游 5.050 在进程析构阶段因 `VlProcess::t_currentp` 悬垂导致的 heap 破坏 abort；`exit_status` 为 -1 时不介入，FAIL 仍走 `$fatal(1)`。Verilator 编译命令固定带 `--assert`（S4）：bind 的立即断言生效，断言失败即终止仿真（`%Error … Assertion failed` → `Verilog $stop`）、没有 `DV_RESULT` 行，`dv run` 判 FAIL、回归里 kind 为 `crash`；VCS 侧断言开关未验证。存在 `c_cases/<dut>/` 时另生成 `dvstack_c_ctrl_pkg.sv` / `dvstack_c_ctrl_bind.sv` / `dvstack_c_dispatch.c`，C 源走编译命令行不进 `files.f`（S5，§16）。
 
 回归产物（S7 as-built）：`regress/results/<run_id>/{summary.json,report.md}` + `runs/<dut>/<cfg>/<test>_s<seed>[_i<k>]/`；每次回归另往 `regress/results/history.jsonl` 追加一行（run_id、起止、jobs/ok/bad、bad_tests）。判定：kind ∈ `pass`（`DV_RESULT STATUS=PASS` 且 rc=0）/ `fail`（有 `DV_RESULT` 行但 FAIL 或 rc≠0）/ `crash`（无 `DV_RESULT` 行）/ `timeout`；`verdict = ok` 当且仅当 `kind == expect`（`expect: fail` 让负向 case 能进回归）。失败聚类签名 = `kind|首个 UVM_ERROR/UVM_FATAL 的 id|归一化消息`（数字/十六进制/路径替换为占位符）。重试默认 0，且只重试 `crash`/`timeout`（`--retry-all` 放开），每次尝试都记进 `attempts`。`--wave-on-fail` 对不符合期望的 job 用同 seed 复跑一次带波形（落 `runs/…/<job>/wave/`），两次 kind 不一致标 `nondeterministic`；`iterations > 1` 时同一 (test, config, seed) 各次结果不一致同样标 `nondeterministic`。退出码：全部 job `verdict=ok` 为 0，否则 1（build 失败、testlist 非法、lint ERROR 也为 1）。
 
@@ -372,6 +375,7 @@ flow 产物（S6 as-built）：`build/<dut>/<cfg>/{files.f,build.log,obj_dir/,.b
 | 2026-12-09 | S9 | §3/§4.1/§9 更新并新增 §13：新增 `src/dvstack/formal/`（plan / elab / sby / runner / result）与 `dv formal`（testplan 展开、设置合并、工具校验、yosys 预检与端口映射、harness + `.sby` 生成、sby 运行与状态解析、summary/report/history）；白盒观测用 `expose` + 生成的 harness（不用 `bind`、不用层次引用）；`dv wave` 新增 `--file`，`open_wave` 改用绝对路径；`dv lint` 把 `tests/<dut>/formal/` 纳入通用禁令但不做 UVM 结构检查；toolchain `formal` 组补 yosys/z3 并改为 `dv formal` 必校；`dv init` 渲染 `formal/README.md`；`examples/minimal` 加两条 formal case（正向 + `expect: cex`），新增自包含例子 `examples/formal_minimal/`；新增 `docs/formal_guide.md` |
 | 2026-12-10 | S8 | §2/§3/§4.1/§9 更新并新增 §14：新增 `src/dvstack/coverage/`（dat / scope / plan / result / report / runner）与 `dv coverage`（dat 解析归一化与合并、scope/exclude 过滤、code 分类统计、testplan 双向对账、阈值判定、工具原生产物 + dv 报告）；`Backend` 增加覆盖率契约（Verilator 实现，VCS 报"未实现"）；`dv build/run/regress` 新增 `--cov` 与独立构建变体 `build/<dut>/<cfg>/cov/`（`dvstack_cov.cpp` + cov 版 `dvstack_exit.sv`，三条退出路径都落盘）；toolchain 新增可选 `coverage` 组；`dv init` 渲染 `coverage/README.md`，`.gitignore` 由 `coverage/` 改为 `coverage/results/`；`examples/minimal` 的 `demo_coverage` 改为 `with function sample()` 形态并新增 `coverage/demo.yaml`；新增 `docs/coverage_guide.md` |
 | 2026-12-10 | S12 | §2/§3/§9 更新并新增 §15：新增 `src/dvstack/gate/`（settings / checks / runner / result / report）与 `dv gate`（四项门禁判定、数据源缺失与 testlist 陈旧硬校验、waiver 匹配/过期/僵尸、summary/report/history）；formal summary 加性新增 `expect_explicit`；`dv init` 渲染 `signoff/README.md`，`gitignore.tmpl` 补 `formal/results/` 与 `signoff/results/`；`examples/minimal` 新增 `signoff/demo.yaml`（含三条示例 waiver）；新增 `docs/gate_guide.md` |
+| 2026-12-10 | S5 | §2/§3/§6/§9 更新并新增 §16：新增 `src/dvstack/hdl/c/{dvstack_c_plat.h,dvstack_c_plat.c}`（pthread 平台层 + `DVSTACK_C_API`）、`uvm_lib/c/{dvstack_c_ctrl_base.sv,dvstack_c_bridge_base.sv}`、`flow/csrc.py`、`lint_c_cases()`（C1–C6 + 反向规则）与 backend C 契约（`c_supported`/`require_c`/`c_build_args`）；`dvstack_metrics` 加 `c_status`，`dvstack_base_test` 把 C 状态折进 PASS/FAIL 且 `result.yaml` 加 `c_status:`；`flow/run.py` 加独立的 c case 状态检查；`dv build` 生成 ctrl pkg/bind + dispatch、C 源走命令行并进 stamp；`dv init` 渲染 `c_cases/<dut>/README.md`，`c_test.sv.tmpl` 改真骨架；`examples/minimal` 加 golden + 自检查 C case（新 testpoint `TP-demo-01.05`）并重跑 regress/coverage/gate；新增 `docs/c_case_guide.md` |
 
 ---
 
@@ -441,7 +445,8 @@ tests:
 - `docs/formal_guide.md`：`formal/<dut>.yaml`、property 写法限制、命令面、判定语义、产物
 - `docs/coverage_guide.md`：`coverage/<dut>.yaml`、covergroup 写法限制、命令面、判定语义、产物与后端契约
 - `docs/gate_guide.md`：`signoff/<dut>.yaml`、四项门禁判定、waiver 写法、报告判读、CI 接法
-- `docs/review_checklist.md`：testplan / env / code / formal / coverage / signoff 六类评审清单
+- `docs/c_case_guide.md`：C 平台 API、自检查 C 测试与 golden、桥 hook、lint C1–C6、判定与排错、FPGA/硅后复用
+- `docs/review_checklist.md`：testplan / env / code / C case / formal / coverage / signoff 七类评审清单
 
 ---
 
@@ -613,3 +618,61 @@ functional 命中率 = 命中 bin / 登记条目匹配到的 bin 总数。构建
 ### 15.6 formal `expect_explicit`（加性）
 
 `formal/plan.py:case_settings()` 记 `expect_explicit`（该 case 的 `expect` 是否写自 `formal/<dut>.yaml` 的 `cases.<case>.expect` 或 CLI 覆盖，而非按 mode 缺省），并写进 formal `summary.json` 的每条 result。S9 判定语义不变；旧 run 没有该字段时按 `false` 处理（保守）。
+
+---
+
+## 16. C 辅助 case（已实现：S5）
+
+两条用途：C golden model 经 DPI-C 挂进 scoreboard；自检查 C 测试经框架状态寄存器回报 PASS/FAIL。完整手册见 `docs/c_case_guide.md`，spike 结论见 `.agent/spike-verilator-dpi-c.md`。
+
+### 16.1 真源与目录
+
+| 内容 | 位置 | 说明 |
+|---|---|---|
+| C 平台 API | `src/dvstack/hdl/c/dvstack_c_plat.h` | 唯一契约：`dv_write32` / `dv_read32` / `dv_status` + `DV_STATUS_*` + `DVSTACK_C_API`（C linkage 宏） |
+| 仿真侧平台实现 | `src/dvstack/hdl/c/dvstack_c_plat.c` | pthread 线程 + 互斥量/条件变量请求槽位 + 入口分发；DPI 可见符号全部 `DVSTACK_C_API` |
+| 桥基类 | `src/dvstack/hdl/uvm_lib/c/dvstack_c_bridge_base.sv` | UVM 组件，4 个用户 hook |
+| 控制基类 | `src/dvstack/hdl/uvm_lib/c/dvstack_c_ctrl_base.sv` | 纯虚基类 + class 作用域静态句柄 `handle` / `get()` / `set()`；**不含 DPI import** |
+| 用户 C 源 | `c_cases/<dut>/{common,golden,selftest/<case>/<case>.c}` | 入口 `int <case>_main(void)` |
+| 用户 SV 侧 | `tests/<dut>/c/<case>.sv`、`tb/<dut>/env/<dut>_pkg.sv` | case 把 agent 设 passive；env 建 `<dut>_c_bridge` 并赋 `cfg` |
+| 生成物 | `build/<dut>/<cfg>/{dvstack_c_ctrl_pkg.sv,dvstack_c_ctrl_bind.sv,dvstack_c_dispatch.c}` | 只在 `c_cases/<dut>/` 存在时生成 |
+
+`c_cases/<dut>/` 不存在时：不生成任何 C 相关文件、不编译任何 C、`files.f` 与没有 C 辅助 case 时一致。
+
+### 16.2 机制：C 线程 + SV 轮询桥
+
+Verilator 5.050 不支持在 `export "DPI-C" task` 里消耗仿真时间（`%Error-UNSUPPORTED`，`-Wno-UNSUPPORTED` 无效），而 package 级 DPI import 即使从不调用也强制链接符号、class 级 import 是语法错误。因此：
+
+- C 测试跑在独立 pthread 里；`dv_write32` / `dv_read32` 把请求投进互斥量 + 条件变量槽位后阻塞；
+- SV 桥每拍（`wait_tick()`）poll 一次，用用户 hook 完成耗时的总线事务，再 `done(rdata)` 唤醒 C 线程；C 永不回调 SV；
+- 桥在 `run_phase` 里自己 raise/drop objection；C 线程结束后把状态写进 `dvstack_metrics::c_status`；
+- uvm_lib 里**不出现任何 DPI import**（否则没有 `c_cases/<dut>` 的仓库链接失败），import 全部放在 `dv build` 生成的 `dvstack_c_ctrl_pkg.sv`；
+- 实现类必须由类内静态工厂 `create()` 构造（模块作用域 `new()` 会静默构造基类，`new pkg::cls()` 直接报错）；句柄必须是 class 作用域静态（从未赋值的 package 变量会被常量折叠成 `VlNull`）。
+
+### 16.3 桥 hook 与判定
+
+`dvstack_c_bridge_base` 的用户 hook：`wait_ready()`（启动 C 线程前的等待，默认不等）、`wait_tick()`（一拍的长度，缺省 `#1`）、`c_write32(addr,data)`、`c_read32(addr,output data)`。入口名在 `build_phase` 里由 `cfg.test_id` 推出（`{test_id}_main`），case 文件不需要引用入口符号。
+
+判定：`dvstack_metrics::c_status`（-1 未回报 / 0 RUNNING / 1 PASS / 2 FAIL）由 `dvstack_base_test::report_phase` 折进 PASS/FAIL——`c_status == FAIL` → FAIL；case 名 kind 为 `c` 且 `c_status != PASS` → FAIL（"c case 未回报状态"）；`result.yaml` 加 `c_status:` 行，`DV_RESULT` 行格式不变。`flow/run.py` 另做一道独立检查：case 文件在 `tests/<dut>/c/` 下而 `result.yaml` 的 `c_status` 不是 1 时强制 FAIL（不依赖 SV 按名字识别）。
+
+### 16.4 编译挂接与后端契约
+
+- `flow/csrc.py`：`c_sources(root, dut) -> (sources, headers, include_dirs, cases)`（sources = `c_cases/<dut>/**/*.c` + 包内 `dvstack_c_plat.c`；include 目录 = `common` → 各 `selftest/<case>/` → 包内 `hdl/c`，去重保序）、`dispatch_source(cases)`、`ctrl_pkg_source()`、`ctrl_bind_source(top)`。
+- `dv build`：C 源**走编译命令行参数、不进 `files.f`**；C 源与头文件都进 `.build_stamp`（改 C 代码或头文件触发重编）。
+- `Backend` 新增 `c_supported` / `require_c()` / `c_build_args(sources, include_dirs)`；Verilator 实现为 `[<每个 .c>, "-CFLAGS", "-I… -pthread", "-LDFLAGS", "-pthread"]`，VCS 同形**未验证**，其余后端报"未实现 C 辅助 case"。不新增 toolchain 组、不校验 C 编译器版本。
+
+### 16.5 lint 规则（`dv lint` 的 `lint_c_cases`，ERROR 阻断 build）
+
+| # | 规则 | 级别 |
+|---|---|---|
+| C1 | `c_cases/` 下 include 仿真器头（`verilated*.h` / `svdpi.h` / `vpi.h` / `uvm_dpi.svh`） | ERROR |
+| C2 | `c_cases/` 下定义 `main` | ERROR |
+| C3 | `selftest/<case>/`：目录名必须是本 dut 的 c case、`<case>.c` 定义 `int <case>_main(`、`tests/<dut>/c/<case>.sv` 存在 | ERROR |
+| C4 | `import "DPI-C"` 只允许在 `tb/<dut>/**` 与 `tests/<dut>/c/**` | ERROR |
+| C5 | `golden/` 下的 C 文件没有任何函数被 `tb/<dut>/` import | WARN |
+| C6 | DPI 可见符号（tb import 的函数与 `<case>_main`）缺 C linkage | ERROR |
+| — | `tests/<dut>/c/<case>.sv` 没有对应 `selftest/<case>/<case>.c` | ERROR |
+
+### 16.6 边界
+
+不做 SystemC/TLM 桥（只写说明）；不生成 C 代码、不引入 C 侧构建系统；不做 C 侧覆盖率与随机；不按 case 编译 C 源；不规定 golden 函数签名；不要求 DUT 提供状态寄存器（S11 再映射到真实 CSR）。平台层用 pthread，**Windows/MSVC 不支持**。

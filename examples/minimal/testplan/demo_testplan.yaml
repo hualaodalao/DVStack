@@ -37,3 +37,11 @@ features:
         coverage: []
         configs: all
         status: passing
+      - id: TP-demo-01.05
+        desc: 自检查 C 测试驱动总线写读并回报状态，读回值由 C golden 比对
+        priority: P1
+        method: [c]
+        cases: [demo_tp01_05_c_01]
+        coverage: []
+        configs: all
+        status: passing

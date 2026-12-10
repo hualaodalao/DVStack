@@ -45,7 +45,22 @@
 
 ---
 
-## 4. formal review（每个 property 合入前）
+## 4. C case review（每个 c case 合入前）
+
+- [ ] `c_cases/<dut>/selftest/<case>/<case>.c` 存在，入口是 `int <case>_main(void)`；`tests/<dut>/c/<case>.sv` 与之同名
+- [ ] 结论用 `dv_status(DV_STATUS_PASS | DV_STATUS_FAIL)` 回报；失败路径每条都回报 FAIL，不是"跑完不报错就算过"
+- [ ] C 源码只 include `dvstack_c_plat.h` 与自己的头：没有仿真器头（`verilated*.h` / `svdpi.h` / `vpi.h` / `uvm_dpi.svh`）、没有 `main`、没有硬编码路径
+- [ ] DPI 可见符号（`<case>_main` 与被 tb import 的 golden 函数）都带 `DVSTACK_C_API`
+- [ ] golden 函数确实被 `tb/<dut>/` 里 `import "DPI-C"` 用到（否则 `dv lint` 会 warn，scoreboard 也没在做数值对照）
+- [ ] 桥只实现四个 hook（`wait_ready` / `wait_tick` / `c_write32` / `c_read32`），不做 phase 覆盖；期望事务写进 `sb.exp_imp`，与 driver 同构
+- [ ] SV case 把 agent 设 passive（`cfg.is_active = 0`），`run_test_sequence()` 留空，不自己 raise objection
+- [ ] `dv lint` 通过（C1–C6 + 反向规则）；`dv run -t <case>` 输出 `DV_RESULT … STATUS=PASS` 且 `result.yaml` 的 `c_status: 1`
+- [ ] 负向自检至少做过一次：改错 golden 期望或让 C 回报 FAIL，确认 case FAIL、退出码 1
+- [ ] 可复用性：C 测试不含仿真器相关假设（换平台层实现即可上 FPGA/硅后）
+
+---
+
+## 5. formal review（每个 property 合入前）
 
 - [ ] property 模块名 = 文件名，只声明 `input` 端口，端口名等于 DUT 端口或内部信号名，位宽与 DUT 一致
 - [ ] 断言带标签并写在 `always @(posedge clk)` 里；需要前一拍的值用显式寄存器（带初值），不用过去采样系统函数
@@ -58,7 +73,7 @@
 
 ---
 
-## 5. coverage review（每次收敛前）
+## 6. coverage review（每次收敛前）
 
 - [ ] `coverage/<dut>.yaml` 的 `scope` 只含签核对象（默认 `design`；UVM 源永远排除），`exclude` 每条都有理由
 - [ ] 阈值与 testplan priority 对应：P0/P1 的 coverage 条目不留缺口
@@ -72,7 +87,7 @@
 
 ---
 
-## 6. signoff review（每次签核前）
+## 7. signoff review（每次签核前）
 
 - [ ] `dv gate` 的数据来源就是本次要签核的 run：`--list` 里的 run_id 与 regress / coverage / formal 报告一致
 - [ ] `signoff/<dut>.yaml` 的 `tier` 与实际跑的回归 tier 一致（拿 smoke 结果签 nightly 会被 `--regress` 直接拒绝）

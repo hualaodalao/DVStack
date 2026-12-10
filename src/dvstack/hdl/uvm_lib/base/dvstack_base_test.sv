@@ -15,12 +15,13 @@ class dvstack_base_test extends uvm_test;
     cfg = create_cfg();
     cfg.load();
     set_config();
+    // 先取 clk/rst 接口，用户 build_env() 里才能把它往下传给 env / 桥
+    has_clk_rst = uvm_config_db #(virtual dvstack_clk_rst_if)::get(this, "", "clk_rst_vif", clk_rst_vif);
     build_env();
     if (env == null) begin
       `uvm_fatal("DVSTACK", "build_env() did not assign env; it must type_id::create a dvstack_base_env into env")
     end
     env.cfg = cfg;
-    has_clk_rst = uvm_config_db #(virtual dvstack_clk_rst_if)::get(this, "", "clk_rst_vif", clk_rst_vif);
   endfunction
 
   // 此时全部 component 已建好，按层次给每个 component 设 RNG 起点，同 seed 可复现（序列/事务对象经 +UVM_SEED）
@@ -43,25 +44,35 @@ class dvstack_base_test extends uvm_test;
     int unsigned err;
     string status;
     bit ok;
+    bit c_case;
     int fd = 0;
     string result_file;
 
     svr = uvm_report_server::get_server();
     err = svr.get_severity_count(UVM_ERROR) + svr.get_severity_count(UVM_FATAL);
     ok = (err == 0) && (dvstack_metrics::mismatches == 0);
+    c_case = dvstack_metrics::is_c_case(cfg.test_id);
+    // C 侧明确报 FAIL 一律 FAIL；c case 没回报 PASS 也 FAIL（跑完没报错不算自检通过）
+    if (dvstack_metrics::c_status == dvstack_metrics::C_STATUS_FAIL) ok = 0;
+    if (c_case && dvstack_metrics::c_status != dvstack_metrics::C_STATUS_PASS) begin
+      ok = 0;
+      `uvm_error("DVSTACK", $sformatf("c case %s did not report DV_STATUS_PASS (c_status=%0d)",
+                                      cfg.test_id, dvstack_metrics::c_status))
+    end
     status = ok ? "PASS" : "FAIL";
 
     `uvm_info("DVSTACK", $sformatf("cfg: %s", cfg.convert2string()), UVM_LOW)
-    `uvm_info("DVSTACK", $sformatf("compared=%0d mismatches=%0d uvm_errors=%0d",
-                                   dvstack_metrics::compared, dvstack_metrics::mismatches, err), UVM_LOW)
+    `uvm_info("DVSTACK", $sformatf("compared=%0d mismatches=%0d uvm_errors=%0d c_status=%0d",
+                                   dvstack_metrics::compared, dvstack_metrics::mismatches, err,
+                                   dvstack_metrics::c_status), UVM_LOW)
     $display("DV_RESULT: TEST=%s CONFIG=%s SEED=%0d STATUS=%s", cfg.test_id, cfg.cfg_name, cfg.seed, status);
 
     if ($value$plusargs("DV_RESULT_FILE=%s", result_file)) begin
       fd = $fopen(result_file, "w");
       if (fd != 0) begin
         $fwrite(fd, "test: %s\nconfig: %s\nseed: %0d\nstatus: %s\n", cfg.test_id, cfg.cfg_name, cfg.seed, status);
-        $fwrite(fd, "compared: %0d\nmismatches: %0d\nuvm_errors: %0d\n", dvstack_metrics::compared,
-                dvstack_metrics::mismatches, err);
+        $fwrite(fd, "compared: %0d\nmismatches: %0d\nuvm_errors: %0d\nc_status: %0d\n", dvstack_metrics::compared,
+                dvstack_metrics::mismatches, err, dvstack_metrics::c_status);
         $fclose(fd);
       end
     end

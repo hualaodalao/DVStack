@@ -10,6 +10,7 @@ class Backend:
     tool_group = "simulators"
     wave_tool = "surfer"
     coverage_supported = False
+    c_supported = False
 
     def __init__(self, toolchain: dict):
         self.toolchain = toolchain
@@ -73,3 +74,14 @@ class Backend:
     def coverage_merge(self, points: list, out: Path) -> Path:
         """把 dv 的点列表写回原生 DB 形态。"""
         raise self._no_coverage()
+
+    def _no_c(self) -> FlowError:
+        return FlowError(f"{self.name} 后端未实现 C 辅助 case")
+
+    def require_c(self) -> None:
+        if not self.c_supported:
+            raise self._no_c()
+
+    def c_build_args(self, sources: list[Path], include_dirs: list[Path]) -> list[str]:
+        """C 源与 include 目录追加到 build_cmd 的参数；C 源不进 files.f。"""
+        raise self._no_c()

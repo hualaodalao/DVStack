@@ -11,7 +11,7 @@ from .flow.backends import get_backend
 from .flow.build import build
 from .flow.config import (find_repo_root, load_project, resolve_config, resolve_designs,
                           resolve_dut)
-from .flow.lint import lint_filelists, lint_structure
+from .flow.lint import lint_c_cases, lint_filelists, lint_structure
 from .flow.run import open_wave, run as run_test, wave_path
 from .flow.sync import sync
 from .flow.toolchain import load_toolchain
@@ -82,6 +82,9 @@ def _cmd_lint(args):
         return 1 if errors else 0
     dut = resolve_dut(project, args.dut)
     errors, warnings = lint_structure(root, dut, project["project"].get("duts", []))
+    c_errors, c_warnings = lint_c_cases(root, dut)
+    errors += c_errors
+    warnings += c_warnings
     for w in warnings:
         print(f"WARN {w}")
     for e in errors:

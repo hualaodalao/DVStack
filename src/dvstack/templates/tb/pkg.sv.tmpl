@@ -26,10 +26,32 @@ package ${dut}_pkg;
     endfunction
     virtual function void create_components();
       // TODO: 用 type_id::create 建 agent / scoreboard / coverage，并把 vif 传给 agent
+      // TODO: 需要 C 辅助 case 时再建 <dut>_c_bridge，并把 vif / cfg / scoreboard 句柄直接赋给它
     endfunction
     virtual function void connect_extra();
       // TODO: 连 analysis port 到 scoreboard / coverage
     endfunction
+  endclass
+
+  // C 驱动桥：把 C 测试的 dv_write32 / dv_read32 翻译成本接口的总线时序
+  class ${dut}_c_bridge extends dvstack_c_bridge_base;
+    `uvm_component_utils(${dut}_c_bridge)
+    virtual ${dut}_if vif;
+    function new(string name = "cbridge", uvm_component parent = null);
+      super.new(name, parent);
+    endfunction
+    virtual task wait_ready();
+      // TODO: 等复位释放
+    endtask
+    virtual task wait_tick();
+      // TODO: 一拍的长度，例如 @(negedge vif.clk)
+    endtask
+    virtual task c_write32(int unsigned addr, int unsigned data);
+      // TODO: 按本接口时序完成一次写，并把期望事务写进 scoreboard.exp_imp
+    endtask
+    virtual task c_read32(int unsigned addr, output int unsigned data);
+      // TODO: 按本接口时序完成一次读
+    endtask
   endclass
 
   // 虚拟序列：item 序列在 agent sequencer 上启动，这里只做编排

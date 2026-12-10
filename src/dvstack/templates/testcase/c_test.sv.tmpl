@@ -1,6 +1,5 @@
-// C-driven case 骨架：C golden 经 DPI-C 供 scoreboard 比对，或自检查 C 测试。
-// C 源码放 c_cases/<dut>/golden/ 或 c_cases/<dut>/selftest/<case>/。
-// 文件名 = case 名 = <dut>_tp<nn>_<mm>_<kind>_<idx>。
+// C-driven case 骨架：文件名 = case 名 = <dut>_tp<nn>_<mm>_<kind>_<idx>
+// C 源码放 c_cases/<dut>/selftest/<case>/<case>.c，入口 int <case>_main(void)；规范见 docs/c_case_guide.md。
 `ifndef ${DUT}_TP01_03_C_01_SV
 `define ${DUT}_TP01_03_C_01_SV
 
@@ -20,6 +19,11 @@ class ${dut}_tp01_03_c_01 extends dvstack_base_test;
     return ${dut}_cfg::type_id::create("cfg");
   endfunction
 
+  // 总线由 env 里的 c bridge 驱动，agent 只留 monitor
+  virtual function void set_config();
+    cfg.is_active = 0;
+  endfunction
+
   virtual function void build_env();
     ${dut}_env denv;
     virtual ${dut}_if vif;
@@ -27,13 +31,10 @@ class ${dut}_tp01_03_c_01 extends dvstack_base_test;
     denv = ${dut}_env::type_id::create("env", this);
     denv.vif = vif;
     env = denv;
-    // TODO: scoreboard 接 C golden（DPI-C import）
   endfunction
 
+  // 激励与自检都在 C 侧；c bridge 跑完 C 线程后自己 drop objection
   virtual task run_test_sequence(uvm_phase phase);
-    // TODO: 加载 C 镜像 → 驱动激励 → 读状态寄存器 PASS/FAIL
-    ${dut}_vseq seq = ${dut}_vseq::type_id::create("seq");
-    seq.start(env.vseqr);
   endtask
 endclass
 `endif

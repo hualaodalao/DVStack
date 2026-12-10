@@ -33,6 +33,12 @@ DvStack 是**流程与约束**，不是某个 DUT 的 testbench。它规定验�
 
 原则：一个 testpoint 只选一种主方法，其他方法作为补充在 testplan 的 `method` 中列出。
 
+C 辅助 case 口径（S5 已实现）：C 源码只依赖 `dvstack_c_plat.h`，不含仿真器头，换平台层实现即可上 FPGA/硅后。
+golden 是普通 C 函数，签名由 DUT 语义决定，由 `tb/<dut>/` 里 `import "DPI-C"` 调用（framework 不规定签名）；
+自检查 C 测试的结论只认 `dv_status(DV_STATUS_PASS|FAIL)`——没回报 PASS 一律判 FAIL，入口返回值只进日志。
+`c` case 用"被动 agent + SV 桥驱动"双轨：激励与自检在 C 侧，monitor 照常观测，期望事务由桥写进 `sb.exp_imp`，scoreboard 仍按 exp/act 语义比对。
+跑法、桥 hook 与排错见 `docs/c_case_guide.md`。
+
 ---
 
 ## 4. 追溯链

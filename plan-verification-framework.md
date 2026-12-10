@@ -86,7 +86,7 @@ testplan → testcase → testbench → regression → coverage → formal → r
 | S3b | RAL（SystemRDL → uvm_reg） | S3,S6 | 3 |
 | S3c | 协议 VIP 导入与加载 | S1,S6 | 3 |
 | S4 | RTL 导入契约与 wrapper 模板 ✅ | S1 | 1,3 |
-| S5 | C/SystemC 辅助 case 集成 | S3 | 4 |
+| S5 | C/SystemC 辅助 case 集成 ✅ | S3 | 4 |
 | S6 | Python 构建/运行流程 ✅ | S3,S4 | 5 |
 | S7 | Python 回归引擎 ✅ | S6 | 5 |
 | S8 | 覆盖率收敛与签核中枢 ✅ | S7,S2 | 6 |
@@ -191,12 +191,16 @@ flowchart TD
 - **技术要点**：不做 Chisel 对接；design 内部目录/lint/cdc 不规定；define 允许在 design filelist；if 模板以 `templates/tb/if.sv.tmpl` 为唯一真源；Verilator 编译固定加 `--assert`；`dv init` 只渲染 `tb/<dut>/wrappers/README.md`。
 - **依赖**：S1。
 
-### S5 C/SystemC 辅助 case 集成
+### S5 C/SystemC 辅助 case 集成 ✅ 已完成
 - **目标**：DPI-C golden + 自检查 C 测试机制。
 - **任务**：① DPI-C import/export 模板与编译挂接；② C golden 骨架；③ 自检查 C 框架（状态寄存器回报）；④ SystemC/TLM 桥接说明；⑤ 示例。
-- **验收边界**：C golden 经 DPI 挂 scoreboard；一个自检查 C case 跑通并回报 pass/fail。
+- **验收边界**：C golden 经 DPI 挂 scoreboard；一个自检查 C case 跑通并回报 pass/fail。**已在 Verilator 上验证**：`examples/minimal` 的 `demo_tp01_05_c_01` 输出 `DV_RESULT … STATUS=PASS` 且 `result.yaml` 的 `c_status: 1`（scoreboard `compared=2`，golden 参与比对）；golden 期望改错、C 回报 FAIL、C 完全不回报三种负向都是 FAIL、退出码 1；`dv lint` C1–C6 与"c case 必须有 selftest 入口"各被负向抓到；改 C 源码或头文件触发重编、不改则 `build: up to date`；不带 `c_cases/<dut>` 的仓库 `files.f` 不变。**VCS 未验证。**
 - **技术要点**：C 测试可复用到 FPGA/硅后 [37]；SystemC 仅性能建模 [38]。
-- **依赖**：S3。
+- **依赖**：S3。计划：`.agent/plan-s5-c-aux.md`（as-built）；spike：`.agent/spike-verilator-dpi-c.md`。
+- **as-built**：原计划的"DPI export 模块"**不成立**——Verilator 5.050 不支持带时序的 `export "DPI-C" task`，且 package 级 DPI import 即使不调用也强制链接、class 级 import 是语法错误，所以 uvm_lib 不能持有 DPI import。
+  改为"C 线程 + SV 轮询桥"：C 测试跑在 pthread 里，`dv_write32`/`dv_read32` 投请求后阻塞，SV 桥每拍 poll 并用用户 hook 完成耗时事务；DPI import 放在 `dv build` 生成的 `dvstack_c_ctrl_pkg.sv`（+ bind 注册句柄 + dispatch 分发表）。
+  自检查结论只认 `dv_status()`，由 `dvstack_metrics::c_status` 折进 PASS/FAIL，`flow/run.py` 另做一道独立强制 FAIL；`c` case 走"被动 agent + 桥写 `sb.exp_imp`"双轨。
+  C 源走编译命令行不进 `files.f`、源与头都进 stamp；lint C1–C6 + 反向规则；`dv init` 渲染 `c_cases/<dut>/README.md`；示例新增 `TP-demo-01.05` 并重跑 regress/coverage/gate（smoke 4→5 job 全 ok，coverage 与 gate 结论不变）。平台层用 pthread，Windows/MSVC 不支持；SystemC/TLM 只写说明不实现。手册 `docs/c_case_guide.md`。
 
 ### S6 Python 构建/运行流程 ✅ 已完成
 - **目标**：build/run + 仿真器抽象。

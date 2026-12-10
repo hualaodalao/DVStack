@@ -31,6 +31,26 @@ def find_test(root: Path, dut: str, test: str) -> Path:
                     f"available: {found}")
 
 
+def _is_c_test(root: Path, dut: str, test: str) -> bool:
+    """按 case 文件所在目录判定是否为 C 辅助 case，不依赖 SV 侧按名字识别。"""
+    for kind in TEST_KIND_DIRS:
+        if (root / "tests" / dut / kind / f"{test}.sv").is_file():
+            return kind == "c"
+    return False
+
+
+def _c_status(result_file: Path) -> int | None:
+    if not result_file.is_file():
+        return None
+    for line in result_file.read_text(errors="replace").splitlines():
+        if line.startswith("c_status:"):
+            try:
+                return int(line.split(":", 1)[1])
+            except ValueError:
+                return None
+    return None
+
+
 def plusargs(test: str, config: str, seed: int, tb_cfg: dict, result_file: Path,
              wave: Path | None) -> list[str]:
     args = [
@@ -83,6 +103,9 @@ def simulate(root: Path, project: dict, dut: str, config: str, test: str, seed: 
         kind, dv_result, reason = "pass", "PASS", ""
     else:
         kind, dv_result, reason = "fail", m.group(4), ""
+    # C 辅助 case 必须由 C 侧回报 PASS；跑完没报错不算自检通过
+    if kind == "pass" and _is_c_test(root, dut, test) and _c_status(result_file) != 1:
+        kind, dv_result, reason = "fail", "FAIL", "c case did not report DV_STATUS_PASS"
     ok = kind == "pass"
     return {"status": "PASS" if ok else "FAIL", "dv_result": dv_result, "kind": kind,
             "rc": rc, "run_dir": rd, "log": log, "result": result_file,

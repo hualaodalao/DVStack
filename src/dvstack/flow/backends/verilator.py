@@ -32,6 +32,7 @@ class VerilatorBackend(Backend):
     name = "verilator"
     wave_tool = "surfer"
     coverage_supported = True
+    c_supported = True
 
     def uvm_lines(self, root: Path, lock: dict) -> list[str]:
         uvm = lock.get("uvm")
@@ -146,3 +147,8 @@ class VerilatorBackend(Backend):
         from ...coverage import dat
 
         return dat.write_dat(points, out)
+
+    def c_build_args(self, sources: list[Path], include_dirs: list[Path]) -> list[str]:
+        # Verilator 用 $(CXX) 编译 .c，因此需要 -pthread 与 C linkage 宏（见 hdl/c/dvstack_c_plat.h）
+        cflags = " ".join([*(f"-I{d}" for d in include_dirs), "-pthread"])
+        return [*(str(s) for s in sources), "-CFLAGS", cflags, "-LDFLAGS", "-pthread"]

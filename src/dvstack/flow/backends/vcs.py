@@ -9,6 +9,7 @@ class VcsBackend(Backend):
 
     name = "vcs"
     wave_tool = "verdi"
+    c_supported = True
 
     def uvm_lines(self, root: Path, lock: dict) -> list[str]:
         # -ntb_opts uvm-1.2 自带 uvm_pkg，无需在 files.f 里列。
@@ -46,3 +47,7 @@ class VcsBackend(Backend):
             "endmodule\n"
             f"bind {top} dvstack_wave_dump u_dvstack_wave_dump();\n"
         )
+
+    def c_build_args(self, sources: list[Path], include_dirs: list[Path]) -> list[str]:
+        cflags = " ".join([*(f"-I{d}" for d in include_dirs), "-pthread"])
+        return [*(str(s) for s in sources), "-CFLAGS", cflags, "-LDFLAGS", "-pthread"]

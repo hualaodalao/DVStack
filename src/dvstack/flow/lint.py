@@ -2,6 +2,7 @@ import re
 import shlex
 from pathlib import Path
 
+from ..testplan import CASE_RE
 from .config import design_filelist
 
 PHASES = ("build", "connect", "end_of_elaboration", "start_of_simulation", "run",
@@ -16,6 +17,12 @@ COMMENT_RE = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
 ALLOWED_FILELIST_OPTS = ("+define+", "-define", "+incdir+", "-v", "-y")
 FRAMEWORK_PKGS = ("uvm", "dvstack")
 TEST_KIND_DIRS = ("directed", "random", "c")
+SIM_HEADERS = ("svdpi.h", "vpi.h", "uvm_dpi.svh")
+C_INCLUDE_RE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.M)
+C_MAIN_RE = re.compile(r"(?m)^\s*(?:int|void)\s+main\s*\(")
+C_DEF_RE = re.compile(r"(?m)^[A-Za-z_][\w \t\*]*?\b([A-Za-z_]\w*)\s*\([^;{]*\)\s*\{")
+C_KEYWORDS = {"if", "while", "for", "switch", "return", "sizeof", "else", "do"}
+DPI_IMPORT_RE = re.compile(r'import\s+"DPI-C"\s+[^;]*?(\w+)\s*\(')
 
 
 def strip_comments(text: str) -> str:
@@ -29,6 +36,14 @@ def user_files(root: Path, dut: str) -> list[Path]:
 def _is_formal(root: Path, path: Path) -> bool:
     parts = path.relative_to(root).parts
     return len(parts) >= 3 and parts[0] == "tests" and parts[2] == "formal"
+
+
+def _under(path: Path, base: Path) -> bool:
+    try:
+        path.relative_to(base)
+    except ValueError:
+        return False
+    return True
 
 
 def _rel(root: Path, p: Path) -> str:
@@ -170,3 +185,84 @@ def lint_filelists(root: Path, designs: list[dict]) -> tuple[list[str], dict]:
         errors += [f"design {d['name']}: {e}" for e in errs]
         defines[d["name"]] = defs
     return errors, defines
+
+
+def _c_linkage_ok(text: str, name: str) -> bool:
+    """DPI 可见符号必须保持 C linkage：声明/定义行带 DVSTACK_C_API，或文件整体在 extern "C" 里。"""
+    if any(name in ln and "DVSTACK_C_API" in ln for ln in text.splitlines()):
+        return True
+    return bool(re.search(r'extern\s+"C"\s*\{', text))
+
+
+def lint_c_cases(root: Path, dut: str) -> tuple[list[str], list[str]]:
+    """C 辅助 case 的可移植性与入口符号契约；文本级检查，不做语义分析。"""
+    errors: list[str] = []
+    warnings: list[str] = []
+    base = root / "c_cases" / dut
+    selftest = base / "selftest"
+    cases = sorted(p.name for p in selftest.iterdir() if p.is_dir()) if selftest.is_dir() else []
+    c_test_dir = root / "tests" / dut / "c"
+    sv_files = user_files(root, dut)
+    imported: set[str] = set()
+    for p in sv_files:
+        imported |= set(DPI_IMPORT_RE.findall(strip_comments(p.read_text())))
+
+    # C4：import "DPI-C" 只允许在 tb/<dut>/** 与 tests/<dut>/c/**
+    for p in sv_files:
+        if DPI_IMPORT_RE.search(strip_comments(p.read_text())) and not (
+                _under(p, root / "tb" / dut) or _under(p, c_test_dir)):
+            errors.append(f"{_rel(root, p)}: import \"DPI-C\" is only allowed in tb/{dut}/** "
+                          f"and tests/{dut}/c/**")
+
+    # 每个 c case 都要有自检查 C 入口，否则桥会一直等到仿真超时
+    for sv in sorted(c_test_dir.glob("*.sv")) if c_test_dir.is_dir() else []:
+        if not (selftest / sv.stem / f"{sv.stem}.c").is_file():
+            errors.append(f"{_rel(root, sv)}: missing c_cases/{dut}/selftest/{sv.stem}/{sv.stem}.c")
+
+    if not base.is_dir():
+        return errors, warnings
+
+    c_files = sorted(base.rglob("*.c"))
+    texts = {p: strip_comments(p.read_text()) for p in [*c_files, *sorted(base.rglob("*.h"))]}
+
+    # C1 / C2：可移植性
+    for p, text in texts.items():
+        rel = _rel(root, p)
+        for inc in C_INCLUDE_RE.findall(text):
+            name = Path(inc).name
+            if name.startswith("verilated") or name in SIM_HEADERS:
+                errors.append(f"{rel}: simulator header not allowed in c_cases: {inc}")
+        if C_MAIN_RE.search(text):
+            errors.append(f"{rel}: main() is not allowed in c_cases; the entry is <case>_main")
+
+    # C3：selftest 目录名 = case 名，入口符号存在，SV 侧 case 文件存在
+    for case in cases:
+        rel_dir = _rel(root, selftest / case)
+        m = CASE_RE.match(case)
+        if not m or m["kind"] != "c" or m["dut"] != dut:
+            errors.append(f"{rel_dir}: directory name must be a c case of {dut} "
+                          f"(<dut>_tp<nn>_<mm>_c_<idx>)")
+            continue
+        src = selftest / case / f"{case}.c"
+        if not src.is_file():
+            errors.append(f"{rel_dir}: missing {case}.c")
+        elif not re.search(rf"\bint\s+{case}_main\s*\(", texts[src]):
+            errors.append(f"{_rel(root, src)}: entry int {case}_main(void) not found")
+        sv = c_test_dir / f"{case}.sv"
+        if not sv.is_file():
+            errors.append(f"{rel_dir}: missing tests/{dut}/c/{case}.sv")
+
+    # C6：DPI 可见符号必须带 C linkage（.c 可能被 C++ 编译器编译）
+    for sym in sorted(imported | {f"{c}_main" for c in cases}):
+        hits = [p for p, t in texts.items() if re.search(rf"\b{sym}\s*\(", t)]
+        if hits and not any(_c_linkage_ok(texts[p], sym) for p in hits):
+            errors.append(f"{_rel(root, hits[0])}: {sym} is DPI-visible and must keep C linkage "
+                          f"(declare it with DVSTACK_C_API from dvstack_c_plat.h)")
+
+    # C5：golden 里的函数没被任何 tb DPI import 用到
+    golden = base / "golden"
+    for p in sorted(golden.rglob("*.c")) if golden.is_dir() else []:
+        names = {n for n in C_DEF_RE.findall(texts[p]) if n not in C_KEYWORDS}
+        if not names or not (names & imported):
+            warnings.append(f"{_rel(root, p)}: no function is imported via DPI-C in tb/{dut}/")
+    return errors, warnings
