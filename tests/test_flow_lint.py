@@ -82,6 +82,39 @@ endclass
         self.assertTrue(any("other_pkg" in w for w in warnings), warnings)
 
 
+class LintFormalTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = make_repo(Path(self.tmp.name) / "repo")
+        self.prop = self.root / "tests" / "demo" / "formal" / "demo_tp01_03_formal_01.sv"
+        self.prop.parent.mkdir(parents=True, exist_ok=True)
+        self.prop.write_text(
+            "module demo_tp01_03_formal_01 (input logic clk, input logic rst_n);\n"
+            "  always @(posedge clk) if (rst_n) a_ok: assert (1'b1);\n"
+            "endmodule\n")
+
+    def lint(self):
+        return lint_structure(self.root, "demo", ["demo"])
+
+    def test_property_file_passes(self):
+        self.assertEqual(self.lint(), ([], []))
+
+    def test_uvm_shapes_not_checked_in_formal(self):
+        self.prop.write_text(
+            "module demo_tp01_03_formal_01 (input logic clk);\n"
+            "  function void build_phase(uvm_phase phase);\n"
+            "  endfunction\n"
+            "  initial run_test();\n"
+            "endmodule\n")
+        self.assertEqual(self.lint()[0], [])
+
+    def test_system_tasks_still_banned_in_formal(self):
+        self.prop.write_text(self.prop.read_text().replace("endmodule", "  initial $finish;\nendmodule"))
+        errors, _ = self.lint()
+        self.assertTrue(any("$finish" in e for e in errors), errors)
+
+
 class LintFilelistTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

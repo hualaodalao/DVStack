@@ -1,0 +1,29 @@
+# demo 的签核门禁设置。tier 对应 regress/testlists/demo_smoke.yaml 里的 tier。
+tier: smoke
+# gates 缺省四项全开；只想签核一部分时显式列出，例如 gates: [regress, coverage]
+# gates: [regress, coverage, formal, review]
+
+# waiver 是带期限的例外：id/gate/item/reason/owner/approved_by/expires 必填，ticket 可选。
+# 过期即重新阻断；没有被任何不达标项引用的 waiver 只告警（僵尸 waiver）。
+waivers:
+  - id: W-demo-001
+    gate: regress
+    item: TP-demo-01.02
+    reason: 负向用例 demo_tp01_02_dir_01 单独跑（dv run -t demo_tp01_02_dir_01，预期 FAIL），不进 smoke testlist
+    owner: dv-owner
+    approved_by: dv-lead
+    expires: 2027-12-31
+  - id: W-demo-002
+    gate: coverage
+    item: cg_demo_tp01_01.cp_rdata_match
+    reason: mismatch bin 只由负向用例命中，smoke testlist 不含该用例
+    owner: dv-owner
+    approved_by: dv-lead
+    expires: 2027-12-31
+  - id: W-demo-003
+    gate: formal
+    item: demo_tp01_03_formal_01
+    reason: bmc depth 20 有界通过，未做无界证明（dv formal -t demo_tp01_03_formal_01 --mode prove 可单独跑）
+    owner: dv-owner
+    approved_by: dv-lead
+    expires: 2027-12-31

@@ -6,5 +6,7 @@ __pycache__/
 .pytest_cache/
 .tools/
 **/regress/results/
-**/coverage/
+**/formal/results/
+**/coverage/results/
+**/signoff/results/
 **/.dv/

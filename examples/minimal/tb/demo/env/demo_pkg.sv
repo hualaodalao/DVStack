@@ -126,11 +126,12 @@ package demo_pkg;
   endclass
 
   class demo_coverage extends dvstack_coverage_base #(demo_txn);
-    demo_txn last_t;
-    covergroup cg_demo_tp01_01;
+    // coverpoint 只能引用 sample 参数或 module 级信号：引用外层 class 成员时
+    // 5.050 会整组忽略（%Warning-COVERIGN），dv build --cov 会告警。
+    covergroup cg_demo_tp01_01 with function sample(bit [7:0] addr, bit rdata_match);
       option.per_instance = 1;
-      cp_addr: coverpoint last_t.addr { bins low = {[0:3]}; bins high = {[4:7]}; }
-      cp_rdata_match: coverpoint (last_t.rdata == last_t.data) { bins match = {1}; bins mismatch = {0}; }
+      cp_addr: coverpoint addr { bins low = {[0:3]}; bins high = {[4:7]}; }
+      cp_rdata_match: coverpoint rdata_match { bins match = {1}; bins mismatch = {0}; }
     endgroup
     `uvm_component_utils(demo_coverage)
     function new(string name = "cov", uvm_component parent = null);
@@ -138,8 +139,7 @@ package demo_pkg;
       cg_demo_tp01_01 = new();
     endfunction
     virtual function void sample(demo_txn t);
-      last_t = t;
-      cg_demo_tp01_01.sample();
+      cg_demo_tp01_01.sample(t.addr, t.rdata == t.data);
     endfunction
   endclass
 

@@ -21,3 +21,19 @@ features:
         coverage: []
         configs: all
         status: passing
+      - id: TP-demo-01.03
+        desc: 写后读回一致与复位清零（formal：bmc 有界通过 / prove 无界证明）
+        priority: P0
+        method: [formal]
+        cases: [demo_tp01_03_formal_01]
+        coverage: []
+        configs: all
+        status: passing
+      - id: TP-demo-01.04
+        desc: 故意写错的性质必须报反例（formal negative case，expect cex）
+        priority: P1
+        method: [formal]
+        cases: [demo_tp01_04_formal_01]
+        coverage: []
+        configs: all
+        status: passing

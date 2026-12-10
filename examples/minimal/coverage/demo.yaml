@@ -1,0 +1,12 @@
+# demo 的覆盖率签核设置。scope 之外的源（uvm / uvm_lib / tests）永远不计入 code 统计。
+scope: [design]
+exclude: []
+thresholds:
+  line: 90
+  # demo DUT 是 8×8 寄存器堆，smoke 只写几个地址，toggle 天然偏低（实测 ~40%）。
+  toggle: 30
+  branch: 80
+  expr: 70
+  # cp_rdata_match.mismatch 只有负向用例 demo_tp01_02_dir_01 会命中，
+  # 而 regress/testlists/demo_smoke.yaml 不含它，所以这里不是 100。
+  functional: 75

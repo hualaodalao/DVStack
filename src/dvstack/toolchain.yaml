@@ -23,8 +23,16 @@ python:
   version: ">=3.11"
   check: "python3 --version"
 
-# 可选组：不用 formal 流程时不校验。当前 S9 以 sby 跑，商业 FPV 后续接入同一组。
+# 可选组：只有 dv coverage 的工具原生产物（lcov / annotate）用到，缺失只跳过那两项，
+# 不影响 dv 自己的统计、阈值判定与 testplan 对账。
+coverage:
+  verilator_coverage: {version: "5.050", check: "verilator_coverage --version", optional: true}
+
+# 可选组：只有 dv formal 会校验本组，缺失即报错（formal 没有仿真器也能跑）。
+# 商业 FPV 后续接入同一组。
 formal:
-  sby:        {version: "0.71", check: "sby --version", optional: true}
+  sby:        {version: "0.71", check: "sby --version"}
+  yosys:      {version: "0.71", check: "yosys -V"}
+  z3:         {version: "5.4.1", check: "z3 --version"}
   jaspergold: {version: "TBD", optional: true}
   vcformal:   {version: "TBD", optional: true}

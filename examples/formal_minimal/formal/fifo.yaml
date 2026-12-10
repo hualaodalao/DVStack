@@ -1,0 +1,8 @@
+# examples/formal_minimal 的 formal 设置。formal 只编 design + property，不含 tb / UVM / wrapper。
+top: sync_fifo
+defaults:
+  mode: bmc
+  depth: 20
+cases:
+  # 故意写错的占用量上界：期望 sby 报反例
+  fifo_tp01_02_formal_01: {mode: bmc, expect: cex}

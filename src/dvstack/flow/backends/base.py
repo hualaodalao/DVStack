@@ -1,5 +1,7 @@
 from pathlib import Path
 
+from .. import FlowError
+
 
 class Backend:
     """仿真器后端：编译/运行命令、产物路径、波形开关。VCS 为签核后端，Verilator 为本机冒烟后端。"""
@@ -7,6 +9,7 @@ class Backend:
     name = ""
     tool_group = "simulators"
     wave_tool = "surfer"
+    coverage_supported = False
 
     def __init__(self, toolchain: dict):
         self.toolchain = toolchain
@@ -37,6 +40,36 @@ class Backend:
     def wave_plusarg(self, wave: Path) -> str:
         return f"+DV_WAVE={wave}"
 
-    def exit_source(self, top: str) -> str:
+    def exit_source(self, top: str, cov: bool = False) -> str:
         """由 dv build 生成并 bind 到 top 的退出模块；空串表示不需要。"""
         return ""
+
+    def _no_coverage(self) -> FlowError:
+        return FlowError(f"{self.name} 后端未实现覆盖率收敛；dv coverage 目前只支持 verilator")
+
+    def require_coverage(self) -> None:
+        if not self.coverage_supported:
+            raise self._no_coverage()
+
+    def coverage_build_args(self, build_dir: Path) -> list[str]:
+        """cov 变体追加到 build_cmd 的参数（采集开关 + 生成的 helper 源）。"""
+        raise self._no_coverage()
+
+    def coverage_sources(self, top: str) -> list[tuple[str, str]]:
+        """cov 变体额外生成到 build 目录的源文件：[(文件名, 内容)]。"""
+        return []
+
+    def coverage_plusarg(self, path: Path) -> str:
+        raise self._no_coverage()
+
+    def coverage_db(self, run_dir: Path) -> Path:
+        """per-run 原生 DB 路径；dv 只读不改写。"""
+        raise self._no_coverage()
+
+    def coverage_points(self, db_paths: list[Path], root: Path) -> list:
+        """原生 DB → dv 的归一化点列表（f 相对 repo root）。"""
+        raise self._no_coverage()
+
+    def coverage_merge(self, points: list, out: Path) -> Path:
+        """把 dv 的点列表写回原生 DB 形态。"""
+        raise self._no_coverage()

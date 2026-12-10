@@ -41,6 +41,18 @@ def resolve_dut(project: dict, dut: str | None) -> str:
     raise FlowError(f"--dut required; dv.toml project.duts = {duts}")
 
 
+def resolve_designs(root: Path, project: dict) -> list[dict]:
+    """design 列表：优先 dv.lock（dv sync 的结果），否则用 dv.toml 里的本地 path。"""
+    if (root / LOCK_NAME).is_file():
+        return load_lock(root).get("design", []) or []
+    out = []
+    for d in project.get("design") or []:
+        if not d.get("path"):
+            raise FlowError(f"design {d.get('name')} is not synced; run `dv sync`")
+        out.append({"name": d["name"], "path": d["path"]})
+    return out
+
+
 def list_configs(root: Path, dut: str) -> list[str]:
     return sorted(p.stem for p in (root / "tb" / dut / "configs").glob("*.yaml"))
 

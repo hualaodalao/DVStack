@@ -19,6 +19,7 @@ FAIL = ('echo "UVM_ERROR tb/demo/env/demo_pkg.sv(42) @ 120: uvm_test_top.env.scb
 
 class FakeBackend(Backend):
     name = "fake"
+    coverage_supported = True
 
     def uvm_lines(self, root, lock):
         return []
@@ -37,6 +38,12 @@ class FakeBackend(Backend):
 
     def wave_source(self, top):
         return f"module dvstack_wave_dump; // {top}\nendmodule\n"
+
+    def coverage_db(self, run_dir):
+        return run_dir / "coverage.dat"
+
+    def coverage_plusarg(self, path):
+        return f"+DV_COV={path}"
 
 
 class RunnerTest(unittest.TestCase):
@@ -174,6 +181,16 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(second["counts"]["jobs"], 3)
         self.assertEqual(second["counts"]["bad"], 0)
         self.assertEqual(second["testlist"]["tier"], "smoke")
+
+    def test_cov_collects_per_run_dat(self):
+        self.sim("for a in \"$@\"; do case \"$a\" in +DV_COV=*) : > \"${a#+DV_COV=}\";; esac; done\n"
+                 + PASS)
+        tl = self.write_tl("  - test: demo_tp01_01_dir_01\n")
+        s = self.regress(tl, cov=True)
+        cov = s["results"][0]["coverage"]
+        self.assertTrue(cov.endswith("coverage.dat"))
+        self.assertTrue((self.root / cov).is_file())
+        self.assertIsNone(self.regress(tl)["results"][0]["coverage"])
 
     def test_wave_on_fail(self):
         self.sim("for a in \"$@\"; do case \"$a\" in +DV_WAVE=*) : > \"${a#+DV_WAVE=}\";; esac; done\n" + FAIL)

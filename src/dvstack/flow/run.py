@@ -49,14 +49,19 @@ def plusargs(test: str, config: str, seed: int, tb_cfg: dict, result_file: Path,
 
 
 def simulate(root: Path, project: dict, dut: str, config: str, test: str, seed: int,
-             binary: Path, backend, rd: Path, wave: bool = False, timeout: int = 600) -> dict:
+             binary: Path, backend, rd: Path, wave: bool = False, timeout: int = 600,
+             cov: bool = False) -> dict:
     """跑一次已编译的仿真：拼 plusargs、写 sim.log、解析 DV_RESULT。回归与 dv run 共用。"""
     tb_cfg = load_tb_config(root, dut, config)
     rd.mkdir(parents=True, exist_ok=True)
     result_file = rd / "result.yaml"
     log = rd / "sim.log"
     wave_file = backend.wave_file(rd) if wave else None
-    cmd = backend.run_cmd(binary, plusargs(test, config, seed, tb_cfg, result_file, wave_file))
+    args = plusargs(test, config, seed, tb_cfg, result_file, wave_file)
+    cov_file = backend.coverage_db(rd) if cov else None
+    if cov_file is not None:
+        args.append(backend.coverage_plusarg(cov_file))
+    cmd = backend.run_cmd(binary, args)
 
     t0 = time.monotonic()
     timed_out = False
@@ -82,25 +87,31 @@ def simulate(root: Path, project: dict, dut: str, config: str, test: str, seed: 
     return {"status": "PASS" if ok else "FAIL", "dv_result": dv_result, "kind": kind,
             "rc": rc, "run_dir": rd, "log": log, "result": result_file,
             "wave": wave_file if wave and wave_file.is_file() else None,
+            "coverage": cov_file if cov_file is not None and cov_file.is_file() else None,
             "timed_out": timed_out, "reason": reason, "seconds": seconds}
 
 
 def run(root: Path, project: dict, dut: str, config: str, test: str, seed: int,
-        wave: bool = False, timeout: int = 600, strict: bool = False) -> dict:
+        wave: bool = False, timeout: int = 600, strict: bool = False,
+        cov: bool = False) -> dict:
     find_test(root, dut, test)
     backend = get_backend(project["project"]["sim"], load_toolchain())
-    binary = build(root, project, dut, config, strict)
+    binary = build(root, project, dut, config, strict, cov)
     res = simulate(root, project, dut, config, test, seed, binary, backend,
-                   run_dir(root, dut, config, test, seed), wave, timeout)
+                   run_dir(root, dut, config, test, seed), wave, timeout, cov)
     print(f"run: {test} cfg={config} seed={seed} -> {res['status']}"
           f" (dv_result={res['dv_result']}, rc={res['rc']}{', timeout' if res['timed_out'] else ''})")
     print(f"  log: {res['log']}")
     if res["wave"] is not None:
         print(f"  wave: {res['wave']}")
+    if res["coverage"] is not None:
+        print(f"  coverage: {res['coverage']}")
     return res
 
 
 def open_wave(project: dict, wave: Path) -> None:
+    # viewer 以 wave 所在目录为 cwd 启动，相对路径会失效
+    wave = wave.resolve()
     if not wave.is_file():
         raise FlowError(f"waveform not found: {wave}; run with --wave first")
     toolchain = load_toolchain()

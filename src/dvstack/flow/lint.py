@@ -23,9 +23,12 @@ def strip_comments(text: str) -> str:
 
 
 def user_files(root: Path, dut: str) -> list[Path]:
-    files = sorted((root / "tb" / dut).rglob("*.sv"))
-    files += sorted(p for p in (root / "tests" / dut).rglob("*.sv") if p.parent.name != "formal")
-    return files
+    return sorted((root / "tb" / dut).rglob("*.sv")) + sorted((root / "tests" / dut).rglob("*.sv"))
+
+
+def _is_formal(root: Path, path: Path) -> bool:
+    parts = path.relative_to(root).parts
+    return len(parts) >= 3 and parts[0] == "tests" and parts[2] == "formal"
 
 
 def _rel(root: Path, p: Path) -> str:
@@ -60,6 +63,7 @@ def lint_structure(root: Path, dut: str, duts: list[str]) -> tuple[list[str], li
         code = strip_comments(path.read_text())
         classes = CLASS_RE.findall(code)
         parts = path.relative_to(root).parts
+        formal = _is_formal(root, path)
         is_testcase = (len(parts) >= 4 and parts[0] == "tests" and parts[2] in TEST_KIND_DIRS)
         if is_testcase:
             if len(classes) != 1:
@@ -71,13 +75,14 @@ def lint_structure(root: Path, dut: str, duts: list[str]) -> tuple[list[str], li
                 if not _extends_base_test(name, bases):
                     errors.append(f"{rel}: test must extend dvstack_base_test "
                                   f"(directly or via another test), found {base.strip()}")
-        for m in PHASE_DECL_RE.finditer(code):
-            line = code[: m.start()].count("\n") + 1
-            errors.append(f"{rel}:{line}: overriding {m.group(1)}_phase is not allowed; use hooks")
-        for m in re.finditer(r"\brun_test\s*\(", code):
-            if not (path.parent.name == "top" and path.stem == f"{dut}_top"):
+        if not formal:
+            for m in PHASE_DECL_RE.finditer(code):
                 line = code[: m.start()].count("\n") + 1
-                errors.append(f"{rel}:{line}: run_test() is only allowed in tb/{dut}/top/{dut}_top.sv")
+                errors.append(f"{rel}:{line}: overriding {m.group(1)}_phase is not allowed; use hooks")
+            for m in re.finditer(r"\brun_test\s*\(", code):
+                if not (path.parent.name == "top" and path.stem == f"{dut}_top"):
+                    line = code[: m.start()].count("\n") + 1
+                    errors.append(f"{rel}:{line}: run_test() is only allowed in tb/{dut}/top/{dut}_top.sv")
         for pat, what in ((r"\$finish\b", "$finish"), (r"\$fatal\b", "$fatal"),
                           (r"\$value\$plusargs\b", "$value$plusargs"),
                           (r"\$test\$plusargs\b", "$test$plusargs")):

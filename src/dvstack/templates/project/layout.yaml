@@ -18,6 +18,7 @@ dirs:
   - c_cases/DUTNAME/golden
   - c_cases/DUTNAME/selftest
   - formal
+  - signoff
   - testplan
   - regress/testlists
   - build
@@ -36,6 +37,9 @@ files:
   - {src: templates/tb/top.sv.tmpl, dest: tb/DUTNAME/top/DUTNAME_top.sv}
   - {src: templates/tb/filelist.f.tmpl, dest: tb/DUTNAME/DUTNAME_tb.f}
   - {src: templates/project/_meta/wrappers_README.md.tmpl, dest: tb/DUTNAME/wrappers/README.md}
+  - {src: templates/project/_meta/formal_README.md.tmpl, dest: formal/README.md}
+  - {src: templates/project/_meta/coverage_README.md.tmpl, dest: coverage/README.md}
+  - {src: templates/project/_meta/signoff_README.md.tmpl, dest: signoff/README.md}
   - {src: templates/testplan/testplan.yaml.tmpl, dest: testplan/DUTNAME_testplan.yaml}
   - {src: templates/testlist/smoke.yaml.tmpl, dest: regress/testlists/DUTNAME_smoke.yaml}
   - {src: templates/testcase/rand_test.sv.tmpl, dest: tests/DUTNAME/random/DUTNAME_tp01_01_rand_01.sv}

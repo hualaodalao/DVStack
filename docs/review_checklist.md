@@ -1,6 +1,6 @@
 # Review Checklist
 
-三类评审，每项打勾才算完成；review 结论写回 testplan 的 `status`（draft → reviewed → passing → covered → signed）。
+每类评审逐项打勾才算完成；review 结论写回 testplan 的 `status`（draft → reviewed → passing → covered → signed）。
 
 ---
 
@@ -42,3 +42,42 @@
 - [ ] sequence 经 virtual sequencer 启动；随机变量有合理 constraint
 - [ ] 新增 coverage 已登记到 testplan `coverage:`
 - [ ] `dv run -t <case>` PASS；随机 case 至少 3 个 seed 通过
+
+---
+
+## 4. formal review（每个 property 合入前）
+
+- [ ] property 模块名 = 文件名，只声明 `input` 端口，端口名等于 DUT 端口或内部信号名，位宽与 DUT 一致
+- [ ] 断言带标签并写在 `always @(posedge clk)` 里；需要前一拍的值用显式寄存器（带初值），不用过去采样系统函数
+- [ ] 每条 `assume` 都有标签，且逐条确认没有过约束（过约束会让证明变空真）
+- [ ] 至少一条 `cover` 覆盖断言前提；`dv formal --mode cover` 确认可达（防空真）
+- [ ] `formal/<dut>.yaml` 的 `top:` 与 design filelist 顶层模块一致；负向用例用 `expect:` 声明期望
+- [ ] `dv formal` 全部 `verdict=ok`；`bounded_pass` 的 case 在 testplan 里写明 depth 与"不等于证明"
+- [ ] `proved` 的 case 在报告里核对归纳引擎确实闭合（日志含 `successful proof by k-induction` 或 pdr PASS）
+- [ ] 反例已 triage：真 bug 提 RTL 单，或确认为负向用例并保留 `expect: cex`
+
+---
+
+## 5. coverage review（每次收敛前）
+
+- [ ] `coverage/<dut>.yaml` 的 `scope` 只含签核对象（默认 `design`；UVM 源永远排除），`exclude` 每条都有理由
+- [ ] 阈值与 testplan priority 对应：P0/P1 的 coverage 条目不留缺口
+- [ ] covergroup 用 `with function sample(...)`，coverpoint 只引用 sample 参数或 module 级信号；`dv build --cov` 没有 `%Warning-COVERIGN`
+- [ ] `cover property` 不带 `disable iff`（Verilator 5.050 内部错误）
+- [ ] 新增 covergroup / coverpoint 已登记到 testplan `coverage:`；报告"未登记"一节为空
+- [ ] `dv coverage` 报告"缺口"一节为空；未命中 bin 已确认是 case 缺失还是覆盖点设计问题
+- [ ] code 数字与 `verilator_coverage --report summary scoped.dat`（cwd = repo root）一致
+- [ ] 跨 config 合并只在确认点集一致时用 `--all-configs`
+- [ ] 结论 PASS 才进入签核；FAIL 项要么补测，要么在 S12 走可追溯的 waiver
+
+---
+
+## 6. signoff review（每次签核前）
+
+- [ ] `dv gate` 的数据来源就是本次要签核的 run：`--list` 里的 run_id 与 regress / coverage / formal 报告一致
+- [ ] `signoff/<dut>.yaml` 的 `tier` 与实际跑的回归 tier 一致（拿 smoke 结果签 nightly 会被 `--regress` 直接拒绝）
+- [ ] 每条 waiver 都有真实理由、记录人与批准人，且 `expires` 未过期；没有僵尸 waiver（warnings 里无"没有对应的不达标项"）
+- [ ] 每条 waiver 的 `item` 能在 `report.md` 的不达标项表里对上，理由说的是"为什么不补"而不是"暂时没做"
+- [ ] `bounded_pass` / `unknown` 的 formal case：要么在 `formal/<dut>.yaml` 显式声明 `expect`，要么 waiver 里写明 depth 与"不等于证明"
+- [ ] review 门禁通过：所有 testpoint `status` ≥ `reviewed`；`signed` 由人改，门禁不回写
+- [ ] `report.md` 的 verdict 为 PASS 且退出码 0；`summary.json` 归档到签核记录

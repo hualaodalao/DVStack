@@ -21,7 +21,8 @@ class InitTest(unittest.TestCase):
             "tb/workerbee/top", "tb/workerbee/wrappers", "tb/workerbee/configs", "tb/workerbee/agents", "tb/workerbee/env",
             "tb/soc/env", "tests/workerbee/directed", "tests/workerbee/random", "tests/workerbee/c", "tests/workerbee/formal",
             "c_cases/workerbee/common", "c_cases/workerbee/golden", "c_cases/workerbee/selftest",
-            "formal", "testplan", "regress/testlists", "build", "regress/results", "coverage", ".dv",
+            "formal", "signoff", "testplan", "regress/testlists", "build", "regress/results",
+            "coverage", ".dv",
         ]:
             self.assertTrue((self.root / d).is_dir(), d)
 
@@ -45,6 +46,37 @@ class InitTest(unittest.TestCase):
         self.assertIn("DUT ?= workerbee", mk)
         self.assertIn("$(firstword $(notdir", mk)
         self.assertNotIn("$dut", mk)
+
+    def test_formal_readme_rendered(self):
+        readme = self.root / "formal" / "README.md"
+        self.assertTrue(readme.is_file())
+        text = readme.read_text()
+        self.assertIn("tests/<dut>/formal", text)
+        self.assertIn("formal/<dut>.yaml", text)
+        self.assertNotIn("$dut", text)
+
+    def test_coverage_readme_rendered(self):
+        readme = self.root / "coverage" / "README.md"
+        self.assertTrue(readme.is_file())
+        text = readme.read_text()
+        self.assertIn("coverage/<dut>.yaml", text)
+        self.assertIn("--cov", text)
+        self.assertIn("scoped.dat", text)
+        self.assertNotIn("$dut", text)
+
+    def test_signoff_readme_rendered(self):
+        readme = self.root / "signoff" / "README.md"
+        self.assertTrue(readme.is_file())
+        text = readme.read_text()
+        self.assertIn("signoff/<dut>.yaml", text)
+        self.assertIn("dv gate", text)
+        self.assertIn("expires", text)
+        self.assertNotIn("$dut", text)
+
+    def test_gitignore_covers_run_artifacts(self):
+        text = (self.root / ".gitignore").read_text()
+        for d in ["regress/results/", "formal/results/", "coverage/results/", "signoff/results/"]:
+            self.assertIn(d, text)
 
     def test_refuses_existing(self):
         self.assertEqual(main(["init", str(self.root), "--dut", "x"]), 1)

@@ -89,11 +89,11 @@ testplan → testcase → testbench → regression → coverage → formal → r
 | S5 | C/SystemC 辅助 case 集成 | S3 | 4 |
 | S6 | Python 构建/运行流程 ✅ | S3,S4 | 5 |
 | S7 | Python 回归引擎 ✅ | S6 | 5 |
-| S8 | 覆盖率收敛与签核中枢 | S7,S2 | 6 |
-| S9 | Formal 流程集成 | S4 | 7 |
+| S8 | 覆盖率收敛与签核中枢 ✅ | S7,S2 | 6 |
+| S9 | Formal 流程集成 ✅ | S4 | 7 |
 | S10 | 参数化参考 subsystem 环境 | S3,S4,S5,S6,S7,S8 | 8,2,3,5,6 |
 | S11 | SoC 级复用集成 | S10,S5 | 8,4 |
-| S12 | Review 与 signoff 门禁流程 | S8,S9,S7,S2 | 9,10,6 |
+| S12 | Review 与 signoff 门禁流程 ✅ | S8,S9,S7,S2 | 9,10,6 |
 
 ```mermaid
 flowchart TD
@@ -212,19 +212,28 @@ flowchart TD
 - **技术要点**：Python 用于回归编排而非重写 testbench [5]；`flow/run.py` 拆出 `simulate()` 供回归复用；产物自包含在 `regress/results/<run_id>/`。
 - **依赖**：S6。计划：`.agent/plan-s7-regress.md`（as-built）。
 
-### S8 覆盖率收敛与签核中枢
-- **目标**：UCIS 合并 + testplan 关联 + 签核阈值。
-- **任务**：① 覆盖率收集配置；② UCIS 合并或分仿真器收敛+testplan 汇总；③ 覆盖率→testplan 关联与缺口；④ 签核阈值 + 报告；⑤ 对接 VCS/Verdi。
-- **验收边界**：回归后产出覆盖率报告并关联 testplan，阈值可配置。
+### S8 覆盖率收敛与签核中枢 ✅ 已完成
+- **目标**：覆盖率合并 + testplan 关联 + 签核阈值。
+- **任务**：① 覆盖率收集配置；② 合并或分仿真器收敛+testplan 汇总；③ 覆盖率→testplan 关联与缺口；④ 签核阈值 + 报告；⑤ 对接 VCS/Verdi。
+- **验收边界**：回归后产出覆盖率报告并关联 testplan，阈值可配置。**已在 Verilator 上验证**：`examples/minimal` 的 `dv regress --cov` 4 个 job 都落 `coverage.dat`（PASS / `$fatal` / `final`+`_exit` 三条退出路径都验证）；`dv coverage` 产出 `merged.dat` + `scoped.dat` + `coverage.info` + `annotate/` + `summary.json` + `report.md`；dv 的 code 数字与 `verilator_coverage --report summary scoped.dat` 逐项一致；阈值调高/调低分别得到退出码 1/0；改坏 covergroup 出现缺口并阻断；未登记点只 warn。**VCS 未实现**（`dv coverage` 明确报"未实现覆盖率收敛"）。
 - **技术要点**：跨仿真器覆盖率不原生合并，需 UCIS 自研或分开收敛 [39][40]。
 - **依赖**：S7, S2。
+- **as-built**：只实现 Verilator 路径，**UCIS 与 VCS/urg 收敛不实现**（本机无 VCS/urg/Verdi，与 S9 商业 FPV 同策略），改为 toolchain 可选 `coverage` 组 + `Backend` 覆盖率契约（VCS 报"未实现"）。
+  采集与收敛分离：`dv build|run|regress --cov`（默认关闭，不带时路径与 S6/S7 一致）落 per-run 原生 `coverage.dat`（dv 只读不改写），
+  `dv coverage` 合并 → scope 过滤（`coverage/<dut>.yaml`，默认只 design，UVM 永远排除）→ code 统计 → testplan 双向对账（登记无数据=缺口阻断、有数据未登记=warn）→ 阈值判定。
+  dv 自己解析/合并 `.dat`（`verilator_coverage` 的 `--report` 不能按文件过滤），同时产出工具原生产物 `merged.dat`（全量）/ `scoped.dat`（签核子集）/ `coverage.info` / `annotate/`，
+  换商业工具后 db merge 与查阅由工具完成、dv 只补 testplan 对应。waiver 留给 S12。手册 `docs/coverage_guide.md`；计划 `.agent/plan-s8-coverage.md`（as-built）。
 
-### S9 Formal 流程集成
+### S9 Formal 流程集成 ✅ 已完成
 - **目标**：property 库 + 开源/商业 flow。
 - **任务**：① property 模板（immediate + SVA）；② SymbiYosys .sby + 脚本；③ 商业 FPV 挂接说明；④ 连接性/死锁/仲裁 property 示例；⑤ 结果汇入回归报告。
 - **验收边界**：一个连接性/死锁 property 跑出 proof 或 CEX。
 - **技术要点**：完整并发 SVA 需 Tabby CAD（含 Verific）；单 PE formal + 阵列仿真 [29][30][32]。
 - **依赖**：S4。
+- **as-built**：`dv formal`（sby 0.71 + yosys 0.71 + z3 5.4.1）已实现并本机验证；用户只写 property + `formal/<dut>.yaml`；
+  白盒观测用 `expose` + 生成的 harness（yosys 不支持 `bind`，层次引用会空真通过）；判定区分 `proved` / `bounded_pass` / `cex`；
+  结果**不并入 `dv regress`**，独立 `formal/results/<run_id>/` 报告，聚合留给 S12（与原任务⑤的偏差见 `.agent/plan-s9-formal.md`）。
+  商业 FPV 仍只占位。示例：`examples/formal_minimal/`（自包含 sync-FIFO）与 `examples/minimal` 的两条 formal case；手册 `docs/formal_guide.md`。
 
 ### S10 参数化参考 subsystem 环境
 - **目标**：全链路复用样板。
@@ -240,12 +249,13 @@ flowchart TD
 - **技术要点**：按接口决定软件/SV 归属；纯 BFM 回放掩盖软件 bug [37]；RISC-V 核接 riscv-dv+Spike [33][36]。
 - **依赖**：S10, S5。
 
-### S12 Review 与 signoff 门禁流程
+### S12 Review 与 signoff 门禁流程 ✅
 - **目标**：四项门禁 + waiver + 报告。
 - **任务**：① review 流程（复用 S2 checklist）；② signoff gate 脚本（覆盖率+回归+formal+review）；③ waiver 流程与记录；④ signoff 报告模板；⑤ CI 门禁。
-- **验收边界**：gate 脚本检查四项并产出签核报告，未达标阻断。
-- **技术要点**：waiver 可追溯，避免覆盖率缺口被静默忽略。
+- **验收边界**：gate 脚本检查四项并产出签核报告，未达标阻断。**已验证**：`dv gate` 在 `examples/minimal` 上四项判定（regress/coverage/formal 各 waived + review pass）→ verdict PASS、退出码 0、产出 `summary.json` + `report.md` + `history.jsonl`；缺 coverage run、testlist 改动后未重跑、waiver 过期三种失败各被抓住并阻断（临时改动已还原、sha256 核对一致）；被读取的三份 `summary.json` 与 testplan 判定前后 sha256 不变；单测 `tests/test_gate.py` 26 项 + 全量 232 项全绿。
+- **技术要点**：waiver 可追溯（记录人/批准人/原因/到期，过期即阻断），避免覆盖率缺口被静默忽略；数据源缺失与 testlist 陈旧不可 waiver。
 - **依赖**：S8, S9, S7, S2。
+- **as-built**：`src/dvstack/gate/`（settings / checks / runner / result / report）+ `dv gate [--dut --tier --regress --formal --coverage --list]`；纯检查器，只读已有产物不重跑；判定比三个 run 的顶层 verdict 更严（P0/P1 testpoint 至少一个 ok job、P0/P1 coverage 条目全命中、formal case 必须都在 run 里、`bounded_pass`/`unknown` 需显式 `expect` 或 waiver）；formal summary 加性新增 `expect_explicit`；`signoff/<dut>.yaml` 管 `tier`/`gates`/`waivers`；`dv init` 渲染 `signoff/README.md`，`gitignore.tmpl` 补 `formal/results/` 与 `signoff/results/`；手册 `docs/gate_guide.md`；计划 `.agent/plan-s12-gate.md`（as-built，含偏差表）。
 
 ---
 

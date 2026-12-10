@@ -101,7 +101,7 @@ class BuildTest(unittest.TestCase):
 
     def test_exit_module_written_and_listed(self):
         class ExitBackend(FakeBackend):
-            def exit_source(self, top):
+            def exit_source(self, top, cov=False):
                 return f"module dvstack_exit; // {top}\nendmodule\n"
 
         backends_mod.BACKENDS["fake"] = ExitBackend

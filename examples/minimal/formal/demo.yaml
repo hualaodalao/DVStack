@@ -1,0 +1,9 @@
+# examples/minimal 的 formal 设置。formal 只编 design + property，不含 tb / UVM / wrapper。
+top: demo_reg_slave
+defaults:
+  mode: bmc
+  depth: 20
+cases:
+  demo_tp01_03_formal_01: {mode: bmc, depth: 20}
+  # 故意写错的性质：期望 sby 报反例
+  demo_tp01_04_formal_01: {mode: bmc, expect: cex}

@@ -79,16 +79,34 @@ dv regress -l … --wave-on-fail                             # 失败 job 同 se
 
 ---
 
-## 6. 签核门禁（概览，S12 实现）
+## 6. 签核门禁（已实现：S12）
 
 | 门禁 | 条件 | 数据来源 |
 |---|---|---|
-| 覆盖率 | 每个 P0/P1 testpoint 的 coverage 达阈值，或 waiver | 覆盖率报告 × testplan |
+| 覆盖率 | 每个 P0/P1 testpoint 的 coverage 达阈值，或 waiver | `dv coverage` 的 `summary.json` / `report.md` × testplan |
 | 回归 | nightly 全过，失败已 triage | regress/results |
-| formal | testplan 中 method 含 formal 的 testpoint 全部 proof 或 CEX 已处理 | formal 结果 |
+| formal | method 含 formal 的 testpoint 全部 `proved`，或 `bounded_pass` 已注明 depth、或 `cex` 已处理 | `dv formal` 的 summary/report |
 | review | testplan/env/code review 完成，status=reviewed 以上 | testplan status |
 
 waiver 必须可追溯（记录人、原因、到期），不允许覆盖率缺口被静默忽略。
+
+覆盖率判定口径（S8 已实现）：`dv regress --cov` 采集，`dv coverage` 合并最近一次带 coverage 的 run 并出报告。
+code 覆盖率只统计 `coverage/<dut>.yaml` 的 `scope`（默认只 design；UVM 源永远排除），阈值按 line / toggle / branch / expr 逐项判定；
+functional 与 testplan 的 `coverage:` 条目双向对账——登记了但 dat 里没有对应点是**缺口**，无条件阻断，有数据但没登记只 warn；
+结论 = code 阈值全达标 且 functional 达标 且 无缺口，退出码 0 / 1。跨 config 合并必须显式 `--all-configs`（不同 `params` 的点集不同，分母不可比）。
+coverpoint 引用外层 class 成员会让 Verilator 整组忽略该 covergroup（`%Warning-COVERIGN`），`dv build --cov` 会告警、报告里列进缺口与 COVERIGN 两节——这是 functional coverage 静默失效最常见的来源。
+跑法、设置文件与报告判读见 `docs/coverage_guide.md`。
+
+formal 判定口径（S9 已实现）：`proved` 才是无界证明；`bounded_pass` 只是 depth 内无反例，**不等于证明**；
+`cex` 是找到反例（负向用例用 `expect: cex` 登记）；`unknown` 是归纳未闭合，需要补不变量或降级为有界结论。
+每个 case 的 assume 都要人工确认没有过约束，`cover` 用来确认断言前提可达。跑法与报告判读见 `docs/formal_guide.md`。
+
+门禁落地口径（S12 已实现）：`dv gate` 只读 regress / coverage / formal 的已有 `summary.json` + testplan + `signoff/<dut>.yaml`，不重跑任何工具；
+四项门禁逐项出 `pass` / `waived` / `fail` / `na`，全部不在 `fail` 才算签核通过（退出码 0）。
+判定比三个 run 的顶层 verdict 更严：回归要求每个含 `dir`/`rand`/`c` 的 P0/P1 testpoint 至少一个 `verdict=ok` 的 job，覆盖率要求 P0/P1 登记的条目全命中，
+formal 要求 testplan 里的 formal case 都在这次 run 里且 `verdict=ok`，`bounded_pass` / `unknown` 必须在 `formal/<dut>.yaml` 显式声明 `expect` 或挂 waiver。
+数据源缺失与 testlist 陈旧（`testlist.sha256` 与当前文件不符）直接 FAIL 且不可 waiver；waiver 必填记录人、批准人、原因与到期日，过期即重新阻断，未被引用的 waiver 报 warn。
+跑法、waiver 写法与报告判读见 `docs/gate_guide.md`。
 
 ---
 
@@ -120,7 +138,10 @@ dv testplan check && dv testplan md   # 6. 自检 + 渲染送 review
 dv lint && dv build --dut <dut>     # 8. 结构检查 + 编译（S6）
 dv run -t <case>                   # 9. 单跑，看 DV_RESULT 行
 dv regress -l regress/testlists/<dut>_smoke.yaml   # 10. 回归 + triage（S7）
-dv coverage && dv gate              # 11. 收敛与门禁（S8/S12）
+dv regress --cov -l regress/testlists/<dut>_smoke.yaml   # 11. 带覆盖率采集的回归（S8）
+dv formal                          # 12. formal case（sby），报告在 formal/results/<run_id>/（S9）
+dv coverage                        # 13. 合并 + scope + testplan 对账 + 阈值，报告在 coverage/results/<run_id>/（S8）
+dv gate                            # 14. 门禁汇总（S12）
 ```
 
-标注 story 的命令尚未实现；当前可用：`dv init`、`dv testplan check`、`dv testplan md`、`dv sync`、`dv lint`、`dv lint filelist`、`dv build`、`dv run`、`dv wave`、`dv regress`。
+标注 story 的命令尚未实现；当前可用：`dv init`、`dv testplan check`、`dv testplan md`、`dv sync`、`dv lint`、`dv lint filelist`、`dv build`、`dv run`、`dv wave`、`dv regress`、`dv formal`、`dv coverage`、`dv gate`。

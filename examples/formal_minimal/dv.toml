@@ -1,0 +1,11 @@
+[project]
+name   = "formal_minimal"
+duts   = ["fifo"]
+sim    = "vcs"
+
+[components]
+load = []
+
+[[design]]
+name = "fifo"
+path = "design"

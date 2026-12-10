@@ -32,13 +32,17 @@ DvStack/
 ├── pyproject.toml              # name dvstack, script dv；package data: hdl/** templates/** *.yaml
 ├── Makefile                    # install / test / package
 ├── docs/framework_spec.md      # 本 spec
-├── docs/methodology.md  testcase_guide.md  review_checklist.md
+├── docs/methodology.md  testcase_guide.md  review_checklist.md  formal_guide.md  coverage_guide.md  gate_guide.md
 ├── tests/                      # framework 自测（unittest）
 ├── examples/minimal/           # 骨架最小可运行示例（不随 wheel 打包；S6 flow 的首个验证对象）
 ├── .agent/CONTEXT.md           # plan-s1/s2/s3、spike 报告
 └── src/dvstack/
     ├── __init__.py  cli.py  init.py  testplan.py
     ├── flow/                    # S6：config / toolchain / sync / lint / filelist / build / run + backends/
+    ├── regress/                 # S7：testlist / runner / result / triage / report
+    ├── formal/                  # S9：plan / elab / sby / runner / result
+    ├── coverage/                # S8：dat / scope / plan / result / report / runner
+    ├── gate/                    # S12：settings / checks / runner / result / report
     ├── toolchain.yaml          # §4.1
     ├── components.yaml        # §4.2
     ├── hdl/
@@ -54,7 +58,7 @@ DvStack/
         └── testcase/           # dir/rand/c/formal case 骨架（只实现 hook）
 ```
 
-档位：目录与打包 **已实现**（S1）；`dv --version` / `dv init` **已验证**（干净 venv 装 wheel 后生成 demo）；`hdl/uvm_lib` 骨架 **已实现并在 Verilator 上验证**（S3，`examples/minimal` PASS/FAIL 路径）；`flow/`（sync/lint/build/run/wave）**已实现并在 Verilator 上验证**（S6；VCS backend 命令已实现但**未验证**）；`regress/`（testlist 展开 + 并行调度 + 结果库 + triage）**已实现并在 Verilator 上验证**（S7；VCS 未验证）；`rtl_wrap`（wrapper/bind 模板 + 示例 + 接入指南）**已实现并在 Verilator 上验证**（S4；VCS 未验证）；skills/ 待 story 认领后创建。
+档位：目录与打包 **已实现**（S1）；`dv --version` / `dv init` **已验证**（干净 venv 装 wheel 后生成 demo）；`hdl/uvm_lib` 骨架 **已实现并在 Verilator 上验证**（S3，`examples/minimal` PASS/FAIL 路径）；`flow/`（sync/lint/build/run/wave）**已实现并在 Verilator 上验证**（S6；VCS backend 命令已实现但**未验证**）；`regress/`（testlist 展开 + 并行调度 + 结果库 + triage）**已实现并在 Verilator 上验证**（S7；VCS 未验证）；`rtl_wrap`（wrapper/bind 模板 + 示例 + 接入指南）**已实现并在 Verilator 上验证**（S4；VCS 未验证）；`coverage/`（dat 解析合并 + scope + testplan 对账 + 阈值 + 报告）**已实现并在 Verilator 上验证**（S8；VCS 未实现，按后端契约报"未实现"）；`gate/`（四项门禁 + waiver + 签核报告）**已实现并在 Verilator 上验证**（S12，纯读已有产物，不依赖仿真器）；skills/ 待 story 认领后创建。
 
 ---
 
@@ -80,11 +84,12 @@ DvStack/
 │   ├── common/            # 公共头、linker/startup
 │   ├── golden/            # DPI-C golden
 │   └── selftest/<test_id>/ # 自检查 C 测试
-├── formal/                # property + .sby（S9）
+├── formal/                # <dut>.yaml（top + 默认设置）+ README；运行产物 formal/results/（gitignore）
 ├── regress/testlists/     # <dut>_<tier>.yaml
 ├── build/                 # flow 产物，gitignore
 ├── regress/results/       # gitignore
-├── coverage/              # gitignore
+├── coverage/              # <dut>.yaml（设置，提交）+ README；运行产物 coverage/results/（gitignore）
+├── signoff/               # <dut>.yaml（门禁设置 + waiver，提交）+ README；运行产物 signoff/results/（gitignore）
 └── .dv/                   # dv sync 导入产物，gitignore
     ├── components/<name>/ # 宏行为模型
     └── designs/<repo>/    # design 仓库 checkout（§4.3）
@@ -98,7 +103,7 @@ DvStack/
 
 ### 4.1 toolchain.yaml（framework 内，已定义）
 
-范围四类：**仿真器**、**波形工具**、**Python**，外加可选的 **formal**。格式由 DvStack 规定，版本值由后续开发者按现场环境填写。
+范围四类：**仿真器**、**波形工具**、**Python**，外加可选的 **formal** 与 **coverage**。格式由 DvStack 规定，版本值由后续开发者按现场环境填写。
 
 校验语义（S6 as-built）：`dv` 每条命令**只校验本次用到的工具**（build/run 查 `project.sim`，wave 查波形工具），不刷屏未用的商业工具；工具缺失即报错（`role: signoff` 的仿真器缺失时提示"签核仿真器"），`version` 为 `TBD` 时跳过比对，版本不符默认 warn、`--strict` 时报错。
 
@@ -113,14 +118,19 @@ waveform:
 python:
   version: ">=3.11"
   check: "python3 --version"
-formal:                                                                  # 可选，S9 使用
-  sby:        {version: "0.71", check: "sby --version", optional: true}   # 当前可用，自带 yosys
-  jaspergold: {version: "TBD", optional: true}                             # 商业 FPV，后续接入
+formal:                                                                  # 可选组，只有 dv formal 校验
+  sby:        {version: "0.71", check: "sby --version"}                 # 已验证（S9）
+  yosys:      {version: "0.71", check: "yosys -V"}                       # 已验证（S9）
+  z3:         {version: "5.4.1", check: "z3 --version"}                  # 已验证（S9）
+  jaspergold: {version: "TBD", optional: true}                           # 商业 FPV，后续接入
   vcformal:   {version: "TBD", optional: true}
+coverage:                                                               # 可选组，只产出工具原生产物时用
+  verilator_coverage: {version: "5.050", check: "verilator_coverage --version", optional: true}  # 已验证（S8）
 ```
 
 - `simulators` 的 `role`：`signoff`（签核用，缺失阻断）/ `local`（VCS 缺席时跑通流程）/ 缺省。`dv.toml` 的 `sim` 必须是其中一项。
-- `formal` 整组可选：不用 formal 流程时不校验；S9 当前以 sby 跑，商业工具（JasperGold/VC Formal）后续接入同一组。
+- `formal` 整组可选：不用 formal 流程时不校验；`dv formal` 会校验本组全部三项（sby / yosys / z3），缺一即报错，商业工具（JasperGold/VC Formal）后续接入同一组。
+- `coverage` 整组可选：dv 自己解析 dat，统计与判定不依赖本组；`verilator_coverage` 只用于 `coverage.info`（lcov）与 `annotate/`，缺失时 warn 并跳过这两项。商业工具（urg / IMC）后续接入同一组。
 - Python 库版本由 pyproject 锁定，toolchain 只记解释器版本。不含综合工具。
 - Verilator 跑 UVM 需 `verilator/uvm` fork（UVM 1800.2）；`sim = verilator` 时 **`dv sync`** 按 `simulators.verilator.uvm`（固定 commit 的 codeload tarball）拉取到 user repo `.tools/verilator-uvm/`（gitignore，不随 wheel 分发），解包后校验 `verify.file` 的 sha256，已存在且一致则跳过；编译固定 `+define+UVM_NO_DPI`。用户不可覆盖 toolchain。
 
@@ -316,17 +326,23 @@ rst_ns:   100                        # 可选 → +DV_RST_NS
 | `dv testplan check [file]` | 校验 testplan（§12.3 规则）、孤儿 case、testlist 引用；默认 `testplan/*_testplan.yaml` | 已验证（S2） |
 | `dv testplan md [--out F] [file]` | 渲染 Markdown 视图（派生，不提交） | 已验证（S2） |
 | `dv lint filelist` | 只检查 design 仓库 `filelists/<repo>.dv.f` 契约（§4.3 三条规则） | 已验证（S6） |
-| `dv build [--dut --config]` | lint → 生成 `build/<dut>/<cfg>/files.f` → 编译（增量） | 已验证（S6，Verilator；VCS 未验证） |
-| `dv run -t <test> [--config --seed --wave --timeout --build-only]` | 未编译先 build，跑单 test，解析 `DV_RESULT` 决定退出码 | 已验证（S6，Verilator） |
+| `dv build [--dut --config] [--cov]` | lint → 生成 `build/<dut>/<cfg>/files.f` → 编译（增量）；`--cov` 编 coverage 变体 `build/<dut>/<cfg>/cov/` | 已验证（S6，Verilator；VCS 未验证；`--cov` S8） |
+| `dv run -t <test> [--config --seed --wave --timeout --build-only --cov]` | 未编译先 build，跑单 test，解析 `DV_RESULT` 决定退出码；`--cov` 在 run 目录写 `coverage.dat` | 已验证（S6，Verilator；`--cov` S8） |
 | `dv wave [--dut --config -t --seed]` | 打开最近一次 run 的波形（verilator→surfer；vcs→verdi） | 已实现（S6；viewer 未在 CI 验证） |
 | `dv wave --run-dir <dir>` | 打开指定 run 目录的波形（回归报告里的复现命令） | 已验证（S7，Verilator + surfer） |
-| `dv regress [-l <testlist>] [--tag --exclude-tag --jobs --retries --retry-all --seed-base --timeout --wave --wave-on-fail --only-failed --list --junit --all]` | 并行回归 + triage：testlist 展开、串行预 build、线程池调度、重试、失败聚类、summary/report/junit | 已验证（S7，Verilator；VCS 未验证） |
-| `dv coverage` | 合并 + testplan 关联 | S8 |
-| `dv gate` | 四项门禁 | S12 |
+| `dv wave --file <vcd>` | 打开任意波形文件（formal 反例 / cover trace） | 已验证（S9，surfer） |
+| `dv regress [-l <testlist>] [--tag --exclude-tag --jobs --retries --retry-all --seed-base --timeout --wave --wave-on-fail --only-failed --list --junit --all --cov]` | 并行回归 + triage：testlist 展开、串行预 build、线程池调度、重试、失败聚类、summary/report/junit；`--cov` 让每个 job 写 `coverage.dat` | 已验证（S7，Verilator；VCS 未验证；`--cov` S8） |
+| `dv formal [-t <case>]... [--dut --config --mode bmc\|prove\|cover --depth --timeout --engine smtbmc\|pdr --multiclock --jobs --list]` | 用 sby 跑 testplan 里的 formal case：生成 `.sby`/harness、预检端口映射、判定 status/expect、出 summary/report | 已验证（S9，sby 0.71 + yosys 0.71 + z3 5.4.1） |
+| `dv coverage [--dut --config --run-id --dat --all-configs --annotate --list]` | 合并 run 的 dat → scope 过滤 → code 统计 → testplan 对账 → 阈值判定 → 工具原生产物 + dv 报告 | 已验证（S8，Verilator；VCS 未实现） |
+| `dv gate [--dut --tier --regress --formal --coverage --list]` | 签核门禁：只读 regress / coverage / formal 已有产物 + testplan + `signoff/<dut>.yaml`，四项判定 + waiver 匹配，出 summary/report | 已验证（S12，纯读产物，不重跑） |
 
 flow 产物（S6 as-built）：`build/<dut>/<cfg>/{files.f,build.log,obj_dir/,.build_stamp,dvstack_wave.sv,dvstack_exit.sv}`；`regress/results/runs/<dut>/<cfg>/<test>_s<seed>/{sim.log,result.yaml,trace.vcd|trace.fsdb}`。`dv build` 增量判定用 `.build_stamp`（files.f 内容 + 各源文件 mtime/size 的 sha256；源文件含 filelist 列出的文件与 `+incdir+`/`-y` 目录下的 HDL 文件），不变即跳过编译。波形由 `dv build` 生成的 `dvstack_wave.sv`（bind 到 `<dut>_top`，`+DV_WAVE=<path>` 才落盘）产生；本机 Verilator 缺 lz4 头，`--trace-fst` 不可用，故 Verilator 落 VCD。Verilator 后端另生成 `dvstack_exit.sv`（bind 到 `<dut>_top` 的 `final` 块）：`report_phase` 把判定写进 `dvstack_metrics::exit_status`，`final` 块在最后一拍波形落盘后 flush 并 DPI `_exit(status)`，绕开上游 5.050 在进程析构阶段因 `VlProcess::t_currentp` 悬垂导致的 heap 破坏 abort；`exit_status` 为 -1 时不介入，FAIL 仍走 `$fatal(1)`。Verilator 编译命令固定带 `--assert`（S4）：bind 的立即断言生效，断言失败即终止仿真（`%Error … Assertion failed` → `Verilog $stop`）、没有 `DV_RESULT` 行，`dv run` 判 FAIL、回归里 kind 为 `crash`；VCS 侧断言开关未验证。
 
 回归产物（S7 as-built）：`regress/results/<run_id>/{summary.json,report.md}` + `runs/<dut>/<cfg>/<test>_s<seed>[_i<k>]/`；每次回归另往 `regress/results/history.jsonl` 追加一行（run_id、起止、jobs/ok/bad、bad_tests）。判定：kind ∈ `pass`（`DV_RESULT STATUS=PASS` 且 rc=0）/ `fail`（有 `DV_RESULT` 行但 FAIL 或 rc≠0）/ `crash`（无 `DV_RESULT` 行）/ `timeout`；`verdict = ok` 当且仅当 `kind == expect`（`expect: fail` 让负向 case 能进回归）。失败聚类签名 = `kind|首个 UVM_ERROR/UVM_FATAL 的 id|归一化消息`（数字/十六进制/路径替换为占位符）。重试默认 0，且只重试 `crash`/`timeout`（`--retry-all` 放开），每次尝试都记进 `attempts`。`--wave-on-fail` 对不符合期望的 job 用同 seed 复跑一次带波形（落 `runs/…/<job>/wave/`），两次 kind 不一致标 `nondeterministic`；`iterations > 1` 时同一 (test, config, seed) 各次结果不一致同样标 `nondeterministic`。退出码：全部 job `verdict=ok` 为 0，否则 1（build 失败、testlist 非法、lint ERROR 也为 1）。
+
+覆盖率产物（S8 as-built）：采集侧 per-run `coverage.dat` 由仿真写出、dv 只读不改写；`dv coverage` 产出 `coverage/results/<dut>_cov_<YYYYMMDD>_<hash6>/{merged.dat,scoped.dat,coverage.info,annotate/,summary.json,report.md}` 并往 `coverage/results/history.jsonl` 追加一行（run_id、dut、configs、scope、数据源数、verdict、gaps、code 各类型 pct、functional_pct）。`merged.dat` 是全量合并（含 UVM/tb/design 全部点，工具原生，可再合并），`scoped.dat` 是 scope/exclude 过滤后的签核子集（dv 的 code 统计与 `annotate/` 都以它为准）。不带 `--cov` 时编译与运行路径与 S6/S7 一致（普通构建不带 `--coverage`，helper `.cpp` 不参与编译）；coverage 构建落在独立变体目录 `build/<dut>/<cfg>/cov/`。
+
+签核产物（S12 as-built）：`dv gate` 产出 `signoff/results/<dut>_gate_<YYYYMMDD>_<hash6>/{summary.json,report.md}` 并往 `signoff/results/history.jsonl` 追加一行（run_id、dut、tier、四项门禁状态、verdict、已用 waiver 数、warnings 数）；hash 取三个数据源 run_id + tier + testplan sha256 + `signoff/<dut>.yaml` sha256 + dvstack 版本。门禁只读不改写：regress / formal / coverage 的 `summary.json` 与 testplan 在判定前后 sha256 不变。
 
 ---
 
@@ -353,6 +369,9 @@ flow 产物（S6 as-built）：`build/<dut>/<cfg>/{files.f,build.log,obj_dir/,.b
 | 2026-12-09 | S6 | §2/§4.1/§5.1/§5.2/§6/§7/§9 更新为 as-built：`flow/` 模块、`dv sync`（UVM 拉取 + 组件 + design url/path + deps 递归）、`dv lint` 6 条规则与 `dv lint filelist`、`dv build`（合并绝对路径 filelist + define 冲突 + 增量）、`dv run`（plusargs 拼装 + 超时 + `DV_RESULT` 判定）、`dv wave`；driver/monitor 新增 `build_extra()` hook；tb config 补 `clk_ns`/`rst_ns`；VCS backend 标未验证；增量判定覆盖 `+incdir+`/`-y` 目录下的 HDL 文件；新增 Verilator `dvstack_exit.sv` 退出 hook（绕开上游 5.050 析构阶段 heap 破坏 abort） |
 | 2026-12-09 | S7 | §7/§8/§9/§12.4 更新为 as-built：新增 `src/dvstack/regress/`（testlist / runner / result / triage / report）与 `dv regress`（testlist 展开 test × config × seed × iteration、tag 过滤、串行预 build + 线程池并行、crash/timeout 重试、`expect: fail`、`--wave-on-fail` 与 nondeterministic 标记、失败聚类、`summary.json` + `report.md` + `history.jsonl` + `--junit`、`--only-failed`）；`flow/run.py` 拆出 `simulate()`（`dv run` 行为不变）；`dv wave` 新增 `--run-dir`；testlist schema 补 `seed_base`/`iterations`/`tags`/`retries`/`timeout`/`expect` 并对未知字段报错 |
 | 2026-12-09 | S4 | §2/§4.3/§9/§10 更新为 as-built：新增 `hdl/rtl_wrap/{wrap.sv.tmpl,bind.sv.tmpl}` 与 README（if 模板仍以 `templates/tb/if.sv.tmpl` 为唯一真源）；Verilator 编译命令加 `--assert`；`examples/minimal` 改为 wrapper 接入（`tb/demo/wrappers/demo_wrap.sv`、`demo_top` 参数链、`tb/demo/top/demo_sva_bind.sv`、`cfg_narrow.yaml` 核对 `-G` 参数链），三条用例与 smoke 回归行为不变；`dv init` 渲染 `tb/<dut>/wrappers/README.md`，`<dut>_tb.f` 模板修正合并顺序注释并加注释掉的 wrapper 行；新增 `docs/design_onboarding.md`；review checklist 补 wrapper/参数链/bind 检查项 |
+| 2026-12-09 | S9 | §3/§4.1/§9 更新并新增 §13：新增 `src/dvstack/formal/`（plan / elab / sby / runner / result）与 `dv formal`（testplan 展开、设置合并、工具校验、yosys 预检与端口映射、harness + `.sby` 生成、sby 运行与状态解析、summary/report/history）；白盒观测用 `expose` + 生成的 harness（不用 `bind`、不用层次引用）；`dv wave` 新增 `--file`，`open_wave` 改用绝对路径；`dv lint` 把 `tests/<dut>/formal/` 纳入通用禁令但不做 UVM 结构检查；toolchain `formal` 组补 yosys/z3 并改为 `dv formal` 必校；`dv init` 渲染 `formal/README.md`；`examples/minimal` 加两条 formal case（正向 + `expect: cex`），新增自包含例子 `examples/formal_minimal/`；新增 `docs/formal_guide.md` |
+| 2026-12-10 | S8 | §2/§3/§4.1/§9 更新并新增 §14：新增 `src/dvstack/coverage/`（dat / scope / plan / result / report / runner）与 `dv coverage`（dat 解析归一化与合并、scope/exclude 过滤、code 分类统计、testplan 双向对账、阈值判定、工具原生产物 + dv 报告）；`Backend` 增加覆盖率契约（Verilator 实现，VCS 报"未实现"）；`dv build/run/regress` 新增 `--cov` 与独立构建变体 `build/<dut>/<cfg>/cov/`（`dvstack_cov.cpp` + cov 版 `dvstack_exit.sv`，三条退出路径都落盘）；toolchain 新增可选 `coverage` 组；`dv init` 渲染 `coverage/README.md`，`.gitignore` 由 `coverage/` 改为 `coverage/results/`；`examples/minimal` 的 `demo_coverage` 改为 `with function sample()` 形态并新增 `coverage/demo.yaml`；新增 `docs/coverage_guide.md` |
+| 2026-12-10 | S12 | §2/§3/§9 更新并新增 §15：新增 `src/dvstack/gate/`（settings / checks / runner / result / report）与 `dv gate`（四项门禁判定、数据源缺失与 testlist 陈旧硬校验、waiver 匹配/过期/僵尸、summary/report/history）；formal summary 加性新增 `expect_explicit`；`dv init` 渲染 `signoff/README.md`，`gitignore.tmpl` 补 `formal/results/` 与 `signoff/results/`；`examples/minimal` 新增 `signoff/demo.yaml`（含三条示例 waiver）；新增 `docs/gate_guide.md` |
 
 ---
 
@@ -417,6 +436,180 @@ tests:
 
 ### 12.5 文档
 
-- `docs/methodology.md`：层级、两级复用、分层混合、追溯链、回归 tier、签核门禁概览
+- `docs/methodology.md`：层级、两级复用、分层混合、追溯链、回归 tier、签核门禁
 - `docs/testcase_guide.md`：四类 case 结构、硬规则、覆盖率登记、登记流程
-- `docs/review_checklist.md`：testplan / env / code 三类评审清单
+- `docs/formal_guide.md`：`formal/<dut>.yaml`、property 写法限制、命令面、判定语义、产物
+- `docs/coverage_guide.md`：`coverage/<dut>.yaml`、covergroup 写法限制、命令面、判定语义、产物与后端契约
+- `docs/gate_guide.md`：`signoff/<dut>.yaml`、四项门禁判定、waiver 写法、报告判读、CI 接法
+- `docs/review_checklist.md`：testplan / env / code / formal / coverage / signoff 六类评审清单
+
+---
+
+## 13. formal（已实现：S9）
+
+用户只写 property 文件与 `formal/<dut>.yaml`；`.sby`、harness、yosys 脚本、filelist 翻译全部由 `dv formal` 生成。
+完整使用手册见 `docs/formal_guide.md`。
+
+### 13.1 真源与目录
+
+| 内容 | 位置 | 说明 |
+|---|---|---|
+| property | `tests/<dut>/formal/<dut>_tp<nn>_<mm>_formal_<idx>.sv` | 模块名 = 文件名；只允许 input 端口 |
+| 设置 | `formal/<dut>.yaml` | `top:` 必填；`defaults:` 与 `cases:` 可选 |
+| case 清单 | `testplan/<dut>_testplan.yaml` | `method` 含 `formal` 的 testpoint 的 `cases` |
+| 生成物 | `build/<dut>/<cfg>/formal/<case>/{elab.ys,elab.json,elab.log,harness.sv,<case>.sby}` | gitignore |
+| 产物 | `formal/results/<run_id>/{summary.json,report.md}` + `<dut>/<cfg>/<case>/` | 每次运行独立 run_id |
+
+`dv formal` 与 `dv regress` 相互独立：formal 不进回归路径，聚合留给 S12。
+
+### 13.2 property 规则（预检，违反即报错）
+
+1. property 文件只能声明一个模块，模块名 = case 名。
+2. 端口方向必须是 `input`。
+3. 端口名必须命中 DUT 顶层端口或内部信号（`netnames`）；数组元素写转义标识符 `\mem[0] `。
+4. 端口位宽必须与 DUT 一致。
+5. 至少一个端口；bmc/prove 至少一条 assert，cover 模式至少一条 cover（否则判 `error` 并跳过 sby）。
+6. 不用过去采样系统函数，需要前一拍的值就写显式寄存器。
+
+白盒观测机制：yosys 的 `read_verilog -formal -sv` 不支持 `bind`；层次引用会被静默当成隐式声明 + 越界取值（空真通过，
+`multiclock on` 下还给出假反例）。因此 dv 生成 harness，用 `expose <top>` 把内部信号变成端口后接到 property 的同名 input 端口，
+DUT 实例与 property 实例两侧都接线；端口名不存在时 yosys 直接报错。
+
+### 13.3 生成形态
+
+`.sby` 只有 `[options]` / `[engines]` / `[script]`，**没有 `[files]`**（脚本用绝对路径）。script 顺序固定：
+
+```
+read_verilog -formal -sv <defines/incdirs> <design files>
+chparam -set <NAME> <VAL> <top>       # tb config params: → DUT parameter
+hierarchy -top <top>
+proc
+expose <top>
+read_verilog -formal -sv <property files> <harness.sv>
+prep -top dvstack_formal_top
+select -assert-any t:$check            # 零断言守卫
+```
+
+filelist 翻译：`+define+X=V` → `-DX=V`、`+incdir+<dir>` → `-I<dir>`、文件改写为绝对路径；`-v` / `-y` 与其它未知选项报错。
+tb config `defines:` 合并进同一组 `-D`，与 design define 冲突即报错（复用 S6 `define_conflicts`）。
+formal 不编译 tb / UVM / wrapper / tests。
+
+引擎：bmc/cover → `smtbmc z3`；prove → `smtbmc z3` + `smtbmc --induction z3`（只挂归纳引擎会得到 `unknown`）；
+`--engine pdr` → `abc pdr` + `aigsmt z3`，只允许 prove。默认单时钟，`--multiclock` 才加 `multiclock on`。
+
+### 13.4 判定
+
+status ∈ `proved` / `bounded_pass` / `cex` / `cover_reached` / `cover_unreached` / `unknown` / `timeout` / `error`；
+`verdict = (status == expect)`，`expect` 默认按 mode（bmc→`bounded_pass`、prove→`proved`、cover→`cover_reached`），
+可在 `formal/<dut>.yaml` 的 `cases:` 里覆盖（负向用例 `expect: cex`）。退出码：全部 `verdict=ok` 为 0，否则 1。
+
+`bounded_pass` 只是 depth 内无反例，**不等于证明**；报告固定写明这一点，并列出每个 case 的全部 assume 供人工确认没有过约束。
+
+### 13.5 空真防线
+
+1. sby 脚本末尾 `select -assert-any t:$check`（yosys 0.71 的立即断言是 `$check` 单元）。
+2. dv 预检按 mode 要求至少一条 assert / cover。
+3. 端口映射校验（方向 / 名字 / 位宽）。
+4. 报告列出全部 assume。
+5. 反例与 cover trace 以绝对路径给出，`dv wave --file <vcd>` 打开；不自动重放。
+
+---
+
+## 14. coverage（已实现：S8）
+
+采集与收敛分开：`dv build/run/regress --cov` 只负责让每个 run 落一份原生 DB；合并、scope、testplan 对账、阈值与报告由 `dv coverage` 完成，不改 S7 的 pass/fail 判定。
+完整使用手册见 `docs/coverage_guide.md`。当前只实现 Verilator；VCS / urg / UCIS 按后端契约占位。
+
+### 14.1 真源与目录
+
+| 内容 | 位置 | 说明 |
+|---|---|---|
+| 设置 | `coverage/<dut>.yaml` | `scope` / `exclude` / `thresholds`；未知键报错，缺省 scope `[design]`、code 阈值不判定、functional 100 |
+| 登记 | `testplan/<dut>_testplan.yaml` | `coverage: [cg_<dut>_tp<nn>_<mm>[.<coverpoint>]]`（S2 schema，不改） |
+| 构建变体 | `build/<dut>/<cfg>/cov/` | 独立 `files.f` / `obj_dir` / `.build_stamp` / `dvstack_cov.cpp` / cov 版 `dvstack_exit.sv` / `build.log` |
+| per-run DB | `regress/results/.../<test>_s<seed>/coverage.dat` | 仿真写出，dv 只读不改写 |
+| 产物 | `coverage/results/<run_id>/{merged.dat,scoped.dat,coverage.info,annotate/,summary.json,report.md}` + `coverage/results/history.jsonl` | `run_id = <dut>_cov_<YYYYMMDD>_<hash6>`，hash 取 dat 路径/mtime/size + scope/exclude + dvstack 版本 |
+
+### 14.2 数据通路
+
+dv 自己解析 `.dat`（`C '<payload>' <count>`，字段 `\x01` 分隔、键值 `\x02` 分隔，每个字段前都带分隔符），把 `f` 归一化为 repo 相对 POSIX 路径后作为 point key 合并（同 key 计数相加）；
+写回时补回字段前分隔符，否则 `verilator_coverage` 的 `--annotate` / `--write-info` 找不到源文件行。`verilator_coverage` 一律以 repo root 为 cwd 调用。
+dv 的统计、阈值与 testplan 关联不依赖 `verilator_coverage` 的文本输出——`--report` 只有文本且不能按文件过滤，而签核必须把 UVM 源排除在统计外。
+
+scope 分类：`design` / `components` 按 filelist 展开逐文件精确匹配，`tb` / `tests` / `uvm` / `uvm_lib` 按目录前缀，其余为 `other`；`uvm` 与 `uvm_lib` 永不计入。
+functional 点取自全量合并（只去掉 uvm / uvm_lib），不按 design scope 过滤，否则 tb 里的 covergroup 会误报缺口。
+
+### 14.3 testplan 对账
+
+- covergroup 点：组名取 `page`（`v_covergroup/<name>`），class 内 covergroup 名字被 Verilator 改写成 `__vlAnonCG_<name>`，归一化时去前缀；coverpoint / bin 从 `h` 里组名之后取（`per_instance` 时 `h` 带实例层次前缀），bin 优先取 `bin` 字段。
+- user 点（带 label 的 `cover`）：`(label, "", label)`。
+- 组名不做命名规范校验：不规范的组名不会被 testplan 命中，落到"未登记"而不是被静默丢弃。
+- 条目写 covergroup 全名时匹配该组全部 coverpoint；写 `组.coverpoint` 时只匹配该 coverpoint。
+- 登记了但没有对应点 → **缺口**（阻断）；有数据但没登记 → **未登记**（warn，不阻断）。
+
+### 14.4 判定
+
+`verdict = 所有 code 阈值达标 且 functional 达标 且 无缺口`，退出码 0 / 1。code 按 `t` 分 line / toggle / branch / expr，`count > 0` 记 covered，阈值 `null` 不判定；
+functional 命中率 = 命中 bin / 登记条目匹配到的 bin 总数。构建期 `%Warning-COVERIGN`（coverpoint 引用外层 class 成员导致整组被忽略）从 cov 变体的 `build.log` 收集进报告，是唯一能可靠发现 functional coverage 静默失效的地方。
+跨 config 合并要显式 `--all-configs` 并给 warn（不同 `params` 的点集不同，分母不可比）。waiver 属 S12。
+
+### 14.5 采集与退出路径
+
+`--cov` 默认关闭，不带时编译/运行路径与 S6/S7 一致。打开时：编译追加 `--coverage` 与 `dvstack_cov.cpp`（helper 与 `--coverage` 同进同出，否则 `VerilatedCov::write` 链接失败）；
+运行追加 `+DV_COV=<run_dir>/coverage.dat`。Verilator 5.050 三条退出路径行为不同——正常 `$finish` 由 main 写 `coverageFilename()`、`$fatal` 不跑 `final` 只跑 exit 回调、`final` + DPI `_exit` 绕过一切回调与 main 写出——
+因此 dv 在 cov 版 `dvstack_exit.sv` 的 `initial` 里 `dvstack_cov_register(path)`（设 `coverageFilename` + 注册 `Verilated::addExitCb`），并在**同一个 `final` 里、`_exit` 之前**显式 `dvstack_write_coverage(path)`，三条路径都落盘且不会污染仓库根。
+
+### 14.6 后端契约
+
+`Backend` 新增：`coverage_supported` / `require_coverage()`、`coverage_build_args(build_dir)`、`coverage_sources(top)`、`coverage_plusarg(path)`、`coverage_db(run_dir)`、
+`coverage_points(db_paths, root)`（原生 DB → dv 归一化点列表）、`coverage_merge(points, out)`（dv 点列表 → 原生 DB 形态）。Verilator 实现全部成员；其余后端继承基类，`--cov` 与 `dv coverage` 直接报"未实现覆盖率收敛"。
+
+---
+
+## 15. signoff gate（已实现：S12）
+
+`dv gate` 是**纯检查器**：只读 regress / formal / coverage 的已有 `summary.json`、testplan 与 `signoff/<dut>.yaml` 做判定，不重跑、不改写任何被读取的产物。
+完整使用手册见 `docs/gate_guide.md`。
+
+### 15.1 真源与目录
+
+| 内容 | 位置 | 说明 |
+|---|---|---|
+| 设置 | `signoff/<dut>.yaml` | `tier`（smoke / nightly / weekend，缺省 nightly）、`gates`（缺省四项全开）、`waivers`；未知键报错，文件不存在按缺省运行 |
+| 读取（不改写） | `regress/results/<run>/summary.json`、`formal/results/<run>/summary.json`、`coverage/results/<run>/summary.json`、`testplan/<dut>_testplan.yaml`、`regress/testlists/<dut>_<tier>.yaml` | 判定前后 sha256 不变 |
+| 产物 | `signoff/results/<run_id>/{summary.json,report.md}` + `signoff/results/history.jsonl` | `run_id = <dut>_gate_<YYYYMMDD>_<hash6>` |
+
+### 15.2 数据源选择
+
+- regress：最近一次 `testlist.dut` 与 `testlist.tier` 都匹配的 run（按 `started_at`）；formal / coverage：最近一次 `dut` 匹配的 run。
+- `--regress / --formal / --coverage` 显式指定 run id；显式 regress run 的 dut/tier 与本次判定不符即报错（防止拿 smoke 结果签 nightly）。
+- 数据源缺失即 FAIL，不静默跳过；这类项（`kind: source`）与 testlist 陈旧项（`kind: stale`）**不可 waiver**。
+
+### 15.3 四项判定
+
+- **regress**：`testlist.sha256` 必须等于当前 testlist 文件的 sha256（否则 `stale`）；任一 job `verdict != ok` → 按 testpoint 汇总（`bad_job`）；每个含 `dir`/`rand`/`c` 方法的 P0/P1 testpoint 至少一个 `verdict=ok` 的 job（`tp_uncovered`）。只含 `formal` 的 testpoint 不在回归里要求，由 formal 门禁核对。
+- **coverage**：`code.<type>.ok == false` → `code:<type>`；`functional_ok == false` → `functional`；`gaps` 每条 → `gap:<条目>`；P0/P1 testpoint 登记的条目不在 `functional` rows 或 `hit != total` → 该条目名（`cov_item`，已进 `gaps` 的条目不再重复报）。
+- **formal**：testplan 没有 `method` 含 formal 的 testpoint → `na`；有 formal testpoint 但没有 formal run → FAIL；case 不在 run 里 → `formal_missing`；`verdict != ok` → `formal_case`；`status ∈ {bounded_pass, unknown}` 且 `expect_explicit == false` → `formal_undeclared`。
+- **review**：每个 testpoint 的 `status` 必须合法且 ≥ `reviewed`（`draft` / 未知值都不达标）；不回写 testplan（`signed` 由人改）。
+
+### 15.4 waiver
+
+`signoff/<dut>.yaml` 的 `waivers` 每条必填 `id / gate / item / reason / owner / approved_by / expires`（`ticket` 可选）；`id` 唯一、`gate` 必须在四项内、`expires` 必须能解析为日期、未知键报错。
+匹配条件是 `gate` + `item` 都相同；`expires < today` 即失效——它引用的不达标项**仍然 FAIL**，报告标"已过期"；没有任何不达标项引用的 waiver 报 warn（僵尸 waiver）。
+
+| gate | item 形态 |
+|---|---|
+| regress | testpoint id（数据源缺失是 `regress:<tier>`、陈旧是 `regress:<testlist 路径>`，两者不可 waiver） |
+| coverage | 条目名 / `code:<type>` / `functional` / `gap:<条目>` |
+| formal | case 名 |
+| review | testpoint id |
+
+### 15.5 判定与退出码
+
+门禁 `status`：`pass`（无不达标项）/ `waived`（有不达标项但全部被有效 waiver 抵消）/ `fail`（存在未被抵消的不达标项）/ `na`（不适用）。
+`verdict = 所有已启用门禁 ∈ {pass, waived, na}`，退出码 0 / 1；`--list` 只打印数据来源与判定项、不写产物、退出码 0。
+`summary.json` 记 `gates.<name>.{status,note,source,items[{item,kind,detail,waiver,waived,waiver_expired}]}`、`waivers[…{used,expired}]`、`warnings`、`verdict`。
+
+### 15.6 formal `expect_explicit`（加性）
+
+`formal/plan.py:case_settings()` 记 `expect_explicit`（该 case 的 `expect` 是否写自 `formal/<dut>.yaml` 的 `cases.<case>.expect` 或 CLI 覆盖，而非按 mode 缺省），并写进 formal `summary.json` 的每条 result。S9 判定语义不变；旧 run 没有该字段时按 `false` 处理（保守）。

@@ -1,0 +1,23 @@
+dut: fifo
+version: 1
+features:
+  - id: F1
+    name: sync fifo
+    desc: 指针推进、满空标志与首拍读回
+    testpoints:
+      - id: TP-fifo-01.01
+        desc: 占用量上界、满空与指针等价、复位清零、空 FIFO 首拍读回、满状态可达
+        priority: P0
+        method: [formal]
+        cases: [fifo_tp01_01_formal_01]
+        coverage: []
+        configs: all
+        status: draft
+      - id: TP-fifo-01.02
+        desc: 故意写错的占用量上界，期望报反例
+        priority: P1
+        method: [formal]
+        cases: [fifo_tp01_02_formal_01]
+        coverage: []
+        configs: all
+        status: draft

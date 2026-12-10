@@ -54,13 +54,13 @@ def _rel(root: Path, p: Path | None) -> str | None:
 
 
 def _execute(root: Path, project: dict, job: Job, binary: Path, backend, run_dir: Path,
-             wave: bool, wave_on_fail: bool, retry_all: bool) -> dict:
+             wave: bool, wave_on_fail: bool, retry_all: bool, cov: bool = False) -> dict:
     rd = job_dir(run_dir, job)
     attempts = []
     res = None
     for _ in range(job.retries + 1):
         res = simulate(root, project, job.dut, job.config, job.test, job.seed,
-                       binary, backend, rd, wave, job.timeout)
+                       binary, backend, rd, wave, job.timeout, cov)
         attempts.append({"kind": res["kind"], "rc": res["rc"], "seconds": res["seconds"]})
         if res["kind"] == job.expect:
             break
@@ -85,6 +85,7 @@ def _execute(root: Path, project: dict, job: Job, binary: Path, backend, run_dir
         "rc": res["rc"], "timed_out": res["timed_out"], "reason": res["reason"],
         "attempts": attempts, "seconds": res["seconds"], "nondeterministic": nondet,
         "run_dir": _rel(root, rd), "log": _rel(root, res["log"]), "wave": _rel(root, wave_file),
+        "coverage": _rel(root, res["coverage"]),
         "error_id": err["id"] if err else "", "error_msg": err["msg"] if err else "",
         "error_line": err["line"] if err else "",
         "cluster": triage.signature(res["kind"], err, res["reason"]) if verdict == "bad" else "",
@@ -117,7 +118,7 @@ def run_regression(root: Path, project: dict, testlist_path: Path | None, *, job
                    retry_all: bool = False, timeout: int | None = None, wave: bool = False,
                    wave_on_fail: bool = False, only_failed: str | None = None,
                    strict: bool = False, list_only: bool = False, junit: Path | None = None,
-                   show_all: bool = False, out=print) -> dict:
+                   show_all: bool = False, cov: bool = False, out=print) -> dict:
     if only_failed:
         prev = result_mod.load_summary(root, only_failed)
         job_list = jobs_from_summary(prev)
@@ -159,8 +160,8 @@ def run_regression(root: Path, project: dict, testlist_path: Path | None, *, job
     sim_version = verify(backend.tool_group, backend.name, strict)
     binaries = {}
     for cfg in sorted({j.config for j in job_list}):
-        out(f"regress: build {dut}/{cfg}")
-        binaries[cfg] = build(root, project, dut, cfg, strict)
+        out(f"regress: build {dut}/{cfg}" + (" (coverage)" if cov else ""))
+        binaries[cfg] = build(root, project, dut, cfg, strict, cov)
 
     run_id, rd = alloc_run_dir(root, make_run_id(dut, tier, tl_sha, job_list))
     started = datetime.now()
@@ -170,7 +171,7 @@ def run_regression(root: Path, project: dict, testlist_path: Path | None, *, job
 
     def work(job: Job) -> dict:
         r = _execute(root, project, job, binaries[job.config], backend, rd,
-                     wave, wave_on_fail, retry_all)
+                     wave, wave_on_fail, retry_all, cov)
         with lock:
             done[0] += 1
             note = " (expected fail)" if job.expect == "fail" else ""
