@@ -1,0 +1,21 @@
+# smoke 回归：每个 testpoint 至少 1 个 case，seed 1。schema 见 framework_spec.md §12。
+dut: refsub
+tier: smoke
+defaults: {configs: [cfg_default], seeds: 1}
+tests:
+  - test: refsub_tp01_01_dir_01
+    tp: TP-refsub-01.01
+  - test: refsub_tp01_01_rand_01
+    tp: TP-refsub-01.01
+    seeds: 3
+  - test: refsub_tp01_02_dir_01
+    tp: TP-refsub-01.02
+  - test: refsub_tp02_01_dir_01
+    tp: TP-refsub-02.01
+  - test: refsub_tp02_02_dir_01
+    tp: TP-refsub-02.02
+  - test: refsub_tp02_03_rand_01
+    tp: TP-refsub-02.03
+    seeds: 3
+  - test: refsub_tp03_01_c_01
+    tp: TP-refsub-03.01

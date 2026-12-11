@@ -1,0 +1,12 @@
+# refsub 的覆盖率签核口径：只统计 design。
+# 实测（smoke 回归 11 job、cfg_default）：line 100.0 / toggle 68.7 / branch 98.15 / expr 95.28，functional 28/28。
+# toggle 天然偏低：APB 地址高位与未对齐位、wstrb 的部分位、AXI 固定信号（size/burst 的未用编码）不会翻转，
+# 阈值按实测留余量填写，不为凑阈值改设计。
+scope: [design]
+exclude: []
+thresholds:
+  line: 90
+  toggle: 65
+  branch: 80
+  expr: 70
+  functional: 100

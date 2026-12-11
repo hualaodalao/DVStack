@@ -1,0 +1,8 @@
+[uvm]
+url = "https://codeload.github.com/verilator/uvm/tar.gz/656f20d087370a7c742e00188d20bbf30fa95339"
+path = ".tools/verilator-uvm"
+
+[[design]]
+name = "refsub"
+local = true
+path = "design"

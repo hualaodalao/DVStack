@@ -1,0 +1,6 @@
+# 参数链验证：DEPTH 经 -G 覆盖 refsub_top 的 parameter，再传给 refsub_wrap 与 refsub_subsys；
+# 影子模型按 config_db 下发的实际 DEPTH 建模，满/空边界随之变窄。
+name: cfg_narrow
+defines:  {}
+params:   { DEPTH: 4 }
+plusargs: { N_ITEMS: 8, N_BURST: 4, N_OUT: 2 }

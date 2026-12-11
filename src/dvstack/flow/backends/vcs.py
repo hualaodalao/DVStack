@@ -31,6 +31,9 @@ class VcsBackend(Backend):
     def binary(self, build_dir: Path, top: str) -> Path:
         return build_dir / "simv"
 
+    def seed_args(self, seed: int) -> list[str]:
+        return [f"+ntb_random_seed={seed or 1}"]
+
     def wave_file(self, run_dir: Path) -> Path:
         return run_dir / "trace.fsdb"
 

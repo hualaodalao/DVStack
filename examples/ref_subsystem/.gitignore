@@ -1,0 +1,11 @@
+build/
+regress/results/
+formal/results/
+coverage/results/
+signoff/results/
+.dv/
+*.vcd
+*.fst
+*.fsdb
+*.ucdb
+__pycache__/

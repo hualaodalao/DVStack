@@ -91,7 +91,7 @@ testplan → testcase → testbench → regression → coverage → formal → r
 | S7 | Python 回归引擎 ✅ | S6 | 5 |
 | S8 | 覆盖率收敛与签核中枢 ✅ | S7,S2 | 6 |
 | S9 | Formal 流程集成 ✅ | S4 | 7 |
-| S10 | 参数化参考 subsystem 环境 | S3,S4,S5,S6,S7,S8 | 8,2,3,5,6 |
+| S10 | 参数化参考 subsystem 环境 ✅ | S3,S4,S5,S6,S7,S8 | 8,2,3,5,6 |
 | S11 | SoC 级复用集成 | S10,S5 | 8,4 |
 | S12 | Review 与 signoff 门禁流程 ✅ | S8,S9,S7,S2 | 9,10,6 |
 
@@ -239,12 +239,21 @@ flowchart TD
   结果**不并入 `dv regress`**，独立 `formal/results/<run_id>/` 报告，聚合留给 S12（与原任务⑤的偏差见 `.agent/plan-s9-formal.md`）。
   商业 FPV 仍只占位。示例：`examples/formal_minimal/`（自包含 sync-FIFO）与 `examples/minimal` 的两条 formal case；手册 `docs/formal_guide.md`。
 
-### S10 参数化参考 subsystem 环境
+### S10 参数化参考 subsystem 环境 ✅ 已完成
 - **目标**：全链路复用样板。
 - **任务**：① 参数化行为级 DUT（AXI/TileLink + 寄存器）；② 参考 testplan + env；③ directed/random/C case 样例；④ 经 flow/regress 跑通 + 覆盖率；⑤ 复用指南。
 - **验收边界**：参考 subsystem 端到端跑通 testplan→case→regression→coverage。
 - **技术要点**：行为级 DUT 避免触碰真实 RTL；演示分层混合（UVM 收敛 + C golden + formal 连接性）。
 - **依赖**：S3, S4, S5, S6, S7, S8。
+- **as-built**：`examples/ref_subsystem/`（dut `refsub`）——APB3 配置通道 + AXI4 数据通道（8 深 FIFO）的行为级 DUT，
+  11 个 case（dir / rand / c / formal，含一条负向），语义真源 `design/README.md`。用户确认的两处取舍：配置通道用 **APB3**（不是 AXI4-Lite）、
+  数据通道要 **outstanding + 多 ID + 跨 ID 乱序**（不做读 beat 级交织、不做写响应乱序）。并发做法：driver 入 mailbox 即返回、
+  AW/W/AR 三线程；完成通知由 scoreboard 投 `cfg.done_mbx`；monitor 写侧按全局 AW 顺序、读侧按 per-ID 重组；scoreboard 写侧按 AW 顺序配对、
+  读侧按 `rid` 配对、数据用单一 expected FIFO 按 R beat 到达顺序消费；并发 case 只发安全流量，满/空/错误/flush 留给串行定向 case。
+  框架侧唯一改动：`Backend.seed_args(seed)`（此前用户 `$urandom` 不随 `--seed` 变化）+ 两条单测。
+  结果：smoke 回归 11 job 全 ok；coverage line 100 / toggle 68.7 / branch 98.15 / expr 95.28、functional 28/28、gaps 0；
+  formal 3 case 全 ok（AXI 性质 depth 10，depth 20 在 z3 上超时）；`dv gate` PASS 零 waiver。复用手册 `docs/reuse_guide.md`；
+  计划 `.agent/plan-s10-reference-subsystem.md`（as-built）。
 
 ### S11 SoC 级复用集成
 - **目标**：被动 agent + 软件驱动场景。

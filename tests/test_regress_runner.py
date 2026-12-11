@@ -33,6 +33,9 @@ class FakeBackend(Backend):
     def binary(self, build_dir, top):
         return build_dir / "fake_sim"
 
+    def seed_args(self, seed):
+        return [f"+fake_seed={seed}"]
+
     def wave_file(self, run_dir):
         return run_dir / "trace.vcd"
 

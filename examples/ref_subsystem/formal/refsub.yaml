@@ -1,0 +1,12 @@
+# refsub 的 formal 设置。formal 只编 design + property，不含 tb / UVM / wrapper。
+top: refsub_subsys
+defaults:
+  mode: bmc
+  depth: 20
+cases:
+  refsub_tp04_01_formal_01: {mode: bmc, depth: 20, expect: bounded_pass}
+  # AXI 侧 DUT 自带写队列 + per-ID 读队列 + 8x32 FIFO，z3 在 step 11 之后每步要几分钟，
+  # depth 20 会撞 600s 超时；depth 10 仍覆盖 AW→W→B 顺序与 arlen 拍数
+  refsub_tp04_02_formal_01: {mode: bmc, depth: 10, expect: bounded_pass}
+  # 故意写错的性质：期望 sby 报反例
+  refsub_tp04_03_formal_01: {mode: bmc, expect: cex}

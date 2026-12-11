@@ -64,6 +64,10 @@ class VerilatorBackend(Backend):
     def binary(self, build_dir: Path, top: str) -> Path:
         return build_dir / "obj_dir" / f"V{top}"
 
+    def seed_args(self, seed: int) -> list[str]:
+        # +verilator+seed+0 会让 Verilator 随机取种子而不可复现，dv 的 seed 从 1 起，这里兜住 0
+        return [f"+verilator+seed+{seed or 1}"]
+
     def wave_file(self, run_dir: Path) -> Path:
         # 本机 Verilator 缺 lz4 头，--trace-fst 不可用，统一落 VCD（surfer 可直接打开）。
         return run_dir / "trace.vcd"

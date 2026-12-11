@@ -78,6 +78,7 @@ def simulate(root: Path, project: dict, dut: str, config: str, test: str, seed: 
     log = rd / "sim.log"
     wave_file = backend.wave_file(rd) if wave else None
     args = plusargs(test, config, seed, tb_cfg, result_file, wave_file)
+    args += backend.seed_args(seed)
     cov_file = backend.coverage_db(rd) if cov else None
     if cov_file is not None:
         args.append(backend.coverage_plusarg(cov_file))

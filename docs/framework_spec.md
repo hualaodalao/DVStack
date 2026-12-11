@@ -35,6 +35,7 @@ DvStack/
 ├── docs/methodology.md  testcase_guide.md  review_checklist.md  formal_guide.md  coverage_guide.md  gate_guide.md  c_case_guide.md
 ├── tests/                      # framework 自测（unittest）
 ├── examples/minimal/           # 骨架最小可运行示例（不随 wheel 打包；S6 flow 的首个验证对象）
+├── examples/ref_subsystem/     # 参考 subsystem：APB3 配置 + AXI4 数据双通道、并发、C 辅助 case、formal、coverage、gate 全链路（S10）
 ├── .agent/CONTEXT.md           # plan-s1/s2/s3、spike 报告
 └── src/dvstack/
     ├── __init__.py  cli.py  init.py  testplan.py
@@ -59,7 +60,7 @@ DvStack/
         └── testcase/           # dir/rand/c/formal case 骨架（只实现 hook）
 ```
 
-档位：目录与打包 **已实现**（S1）；`dv --version` / `dv init` **已验证**（干净 venv 装 wheel 后生成 demo）；`hdl/uvm_lib` 骨架 **已实现并在 Verilator 上验证**（S3，`examples/minimal` PASS/FAIL 路径）；`flow/`（sync/lint/build/run/wave）**已实现并在 Verilator 上验证**（S6；VCS backend 命令已实现但**未验证**）；`regress/`（testlist 展开 + 并行调度 + 结果库 + triage）**已实现并在 Verilator 上验证**（S7；VCS 未验证）；`rtl_wrap`（wrapper/bind 模板 + 示例 + 接入指南）**已实现并在 Verilator 上验证**（S4；VCS 未验证）；`coverage/`（dat 解析合并 + scope + testplan 对账 + 阈值 + 报告）**已实现并在 Verilator 上验证**（S8；VCS 未实现，按后端契约报"未实现"）；`gate/`（四项门禁 + waiver + 签核报告）**已实现并在 Verilator 上验证**（S12，纯读已有产物，不依赖仿真器）；C 辅助 case（`hdl/c/` 平台层 + `uvm_lib/c/` 桥 + `flow/csrc.py` + `dv lint` C1–C6）**已实现并在 Verilator 上验证**（S5；VCS 未验证；平台层用 pthread，Windows/MSVC 不支持）；skills/ 待 story 认领后创建。
+档位：目录与打包 **已实现**（S1）；`dv --version` / `dv init` **已验证**（干净 venv 装 wheel 后生成 demo）；`hdl/uvm_lib` 骨架 **已实现并在 Verilator 上验证**（S3，`examples/minimal` PASS/FAIL 路径）；`flow/`（sync/lint/build/run/wave）**已实现并在 Verilator 上验证**（S6；VCS backend 命令已实现但**未验证**）；`regress/`（testlist 展开 + 并行调度 + 结果库 + triage）**已实现并在 Verilator 上验证**（S7；VCS 未验证）；`rtl_wrap`（wrapper/bind 模板 + 示例 + 接入指南）**已实现并在 Verilator 上验证**（S4；VCS 未验证）；`coverage/`（dat 解析合并 + scope + testplan 对账 + 阈值 + 报告）**已实现并在 Verilator 上验证**（S8；VCS 未实现，按后端契约报"未实现"）；`gate/`（四项门禁 + waiver + 签核报告）**已实现并在 Verilator 上验证**（S12，纯读已有产物，不依赖仿真器）；C 辅助 case（`hdl/c/` 平台层 + `uvm_lib/c/` 桥 + `flow/csrc.py` + `dv lint` C1–C6）**已实现并在 Verilator 上验证**（S5；VCS 未验证；平台层用 pthread，Windows/MSVC 不支持）；参考示例 `examples/ref_subsystem/` **已实现并在 Verilator 上验证**（S10：APB3 + AXI4 双通道、并发 outstanding / 多 ID / 乱序、C 辅助 case、3 条 formal、coverage、gate 全链路；smoke 回归 11 job、gate PASS 零 waiver）；skills/ 待 story 认领后创建。
 
 ---
 
@@ -347,6 +348,8 @@ flow 产物（S6 as-built）：`build/<dut>/<cfg>/{files.f,build.log,obj_dir/,.b
 
 签核产物（S12 as-built）：`dv gate` 产出 `signoff/results/<dut>_gate_<YYYYMMDD>_<hash6>/{summary.json,report.md}` 并往 `signoff/results/history.jsonl` 追加一行（run_id、dut、tier、四项门禁状态、verdict、已用 waiver 数、warnings 数）；hash 取三个数据源 run_id + tier + testplan sha256 + `signoff/<dut>.yaml` sha256 + dvstack 版本。门禁只读不改写：regress / formal / coverage 的 `summary.json` 与 testplan 在判定前后 sha256 不变。
 
+仿真器种子（S10 as-built）：`Backend` 新增 `seed_args(seed)`（基类 `NotImplementedError`；Verilator `+verilator+seed+{seed or 1}`，VCS `+ntb_random_seed={seed or 1}`），`dv run` / `dv regress` 在拼好 plusargs 后追加它。此前框架只把 seed 交给 `dvstack_base_test` 重播种，用户代码里的 `$urandom` 不随 `--seed` 变化（Verilator 默认 `m_randSeed = 1`），不同 seed 的覆盖率 DB 完全相同；`+verilator+seed+0` 会让 Verilator 随机取种子而不可复现，所以 0 兜成 1。
+
 ---
 
 ## 10. 新人路径（首次完成一次验证）
@@ -376,6 +379,7 @@ flow 产物（S6 as-built）：`build/<dut>/<cfg>/{files.f,build.log,obj_dir/,.b
 | 2026-12-10 | S8 | §2/§3/§4.1/§9 更新并新增 §14：新增 `src/dvstack/coverage/`（dat / scope / plan / result / report / runner）与 `dv coverage`（dat 解析归一化与合并、scope/exclude 过滤、code 分类统计、testplan 双向对账、阈值判定、工具原生产物 + dv 报告）；`Backend` 增加覆盖率契约（Verilator 实现，VCS 报"未实现"）；`dv build/run/regress` 新增 `--cov` 与独立构建变体 `build/<dut>/<cfg>/cov/`（`dvstack_cov.cpp` + cov 版 `dvstack_exit.sv`，三条退出路径都落盘）；toolchain 新增可选 `coverage` 组；`dv init` 渲染 `coverage/README.md`，`.gitignore` 由 `coverage/` 改为 `coverage/results/`；`examples/minimal` 的 `demo_coverage` 改为 `with function sample()` 形态并新增 `coverage/demo.yaml`；新增 `docs/coverage_guide.md` |
 | 2026-12-10 | S12 | §2/§3/§9 更新并新增 §15：新增 `src/dvstack/gate/`（settings / checks / runner / result / report）与 `dv gate`（四项门禁判定、数据源缺失与 testlist 陈旧硬校验、waiver 匹配/过期/僵尸、summary/report/history）；formal summary 加性新增 `expect_explicit`；`dv init` 渲染 `signoff/README.md`，`gitignore.tmpl` 补 `formal/results/` 与 `signoff/results/`；`examples/minimal` 新增 `signoff/demo.yaml`（含三条示例 waiver）；新增 `docs/gate_guide.md` |
 | 2026-12-10 | S5 | §2/§3/§6/§9 更新并新增 §16：新增 `src/dvstack/hdl/c/{dvstack_c_plat.h,dvstack_c_plat.c}`（pthread 平台层 + `DVSTACK_C_API`）、`uvm_lib/c/{dvstack_c_ctrl_base.sv,dvstack_c_bridge_base.sv}`、`flow/csrc.py`、`lint_c_cases()`（C1–C6 + 反向规则）与 backend C 契约（`c_supported`/`require_c`/`c_build_args`）；`dvstack_metrics` 加 `c_status`，`dvstack_base_test` 把 C 状态折进 PASS/FAIL 且 `result.yaml` 加 `c_status:`；`flow/run.py` 加独立的 c case 状态检查；`dv build` 生成 ctrl pkg/bind + dispatch、C 源走命令行并进 stamp；`dv init` 渲染 `c_cases/<dut>/README.md`，`c_test.sv.tmpl` 改真骨架；`examples/minimal` 加 golden + 自检查 C case（新 testpoint `TP-demo-01.05`）并重跑 regress/coverage/gate；新增 `docs/c_case_guide.md` |
+| 2026-12-10 | S10 | §2/§9 更新并新增参考示例 `examples/ref_subsystem/`（APB3 配置通道 + AXI4 数据通道；11 个 case：dir / rand / c / formal，含一条负向；并发 case 覆盖 outstanding、多 ID、跨 ID 乱序；C golden 覆盖配置寄存器语义）与 `docs/reuse_guide.md`（换 DUT 的改动文件清单、双通道搭法、并发总线的 driver/monitor/scoreboard 做法、VIP 替换点）；框架侧唯一改动是新增后端契约 `Backend.seed_args()`（Verilator `+verilator+seed+`、VCS `+ntb_random_seed=`，`flow/run.py` 的 `simulate()` 追加）并补两条单测；as-built：smoke 回归 11 job 全 ok、coverage gaps 0 / unregistered 0、formal 3 case 全 ok（含 `expect: cex`）、`dv gate` PASS 零 waiver |
 
 ---
 

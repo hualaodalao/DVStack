@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest import mock
 
 from dvstack.flow import FlowError
+from dvstack.flow.backends import get_backend
 from dvstack.flow.config import load_project, load_tb_config
 from dvstack.flow.run import DV_RESULT_RE, find_test, plusargs, run, run_dir
 from flowutil import make_repo
@@ -94,6 +95,16 @@ class RunTest(unittest.TestCase):
         with mock.patch("dvstack.flow.run.build", return_value=self.fake_sim('echo "$@" > args.txt\n')):
             run(self.root, self.project, "demo", "cfg_a", "demo_tp01_01_dir_01", 1)
         self.assertIn("+DV_PA_N_WRITES=6", (self.root / "args.txt").read_text())
+
+    def test_simulator_seed_reaches_sim(self):
+        with mock.patch("dvstack.flow.run.build", return_value=self.fake_sim('echo "$@" > args.txt\n')):
+            run(self.root, self.project, "demo", "default", "demo_tp01_01_dir_01", 7)
+        self.assertIn("+verilator+seed+7", (self.root / "args.txt").read_text())
+
+    def test_seed_args_never_zero(self):
+        self.assertEqual(get_backend("verilator", {}).seed_args(3), ["+verilator+seed+3"])
+        self.assertEqual(get_backend("verilator", {}).seed_args(0), ["+verilator+seed+1"])
+        self.assertEqual(get_backend("vcs", {}).seed_args(3), ["+ntb_random_seed=3"])
 
     def test_load_tb_config_default(self):
         self.assertEqual(load_tb_config(self.root, "demo", "default")["plusargs"], {})

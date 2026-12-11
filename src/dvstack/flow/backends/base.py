@@ -31,6 +31,10 @@ class Backend:
     def run_cmd(self, binary: Path, plusargs: list[str]) -> list[str]:
         return [str(binary), *plusargs]
 
+    def seed_args(self, seed: int) -> list[str]:
+        """仿真器全局 RNG 种子；不设则用户代码里的 $urandom 不随 --seed 变化。"""
+        raise NotImplementedError
+
     def wave_file(self, run_dir: Path) -> Path:
         raise NotImplementedError
 

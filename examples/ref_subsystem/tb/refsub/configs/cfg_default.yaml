@@ -1,0 +1,6 @@
+# 默认配置：参数与 RTL 默认值一致，显式写出以便 -G 参数链可验证。
+# plusargs 经 dv 以 +DV_PA_<NAME> 传入，refsub_cfg.apply_cfg() 读取。
+name: cfg_default
+defines:  {}
+params:   { DEPTH: 8, MAX_LEN: 8, IDW: 2, MAX_OUT: 4 }
+plusargs: { N_ITEMS: 8, N_BURST: 8, N_OUT: 4 }

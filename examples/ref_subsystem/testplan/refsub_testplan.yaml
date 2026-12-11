@@ -1,0 +1,103 @@
+# testplan —— refsub。唯一真源；`dv testplan check` 校验，`dv testplan md` 渲染。
+# schema 见 framework_spec.md §12。
+dut: refsub
+version: 0.1
+features:
+  - id: F1
+    name: APB3 配置通道
+    desc: 零等待 APB3 从口：配置/状态寄存器读写、只读与未映射地址的 PSLVERR
+    testpoints:
+      - id: TP-refsub-01.01
+        desc: 写 SCRATCH 读回一致；随机地址读写（含未映射地址与只读寄存器写）
+        priority: P0
+        method: [dir, rand]
+        cases: [refsub_tp01_01_dir_01, refsub_tp01_01_rand_01]
+        coverage: [cg_refsub_tp01_01.cp_addr, cg_refsub_tp01_01.cp_slverr, cg_refsub_tp01_01.cp_rw]
+        configs: all
+        status: passing
+      - id: TP-refsub-01.02
+        desc: ID / MAX_LEN 只读、CTRL flush 后 STATUS 变化
+        priority: P1
+        method: [dir]
+        cases: [refsub_tp01_02_dir_01]
+        coverage: []
+        configs: all
+        status: passing
+  - id: F2
+    name: AXI4 数据通道
+    desc: 多 ID、outstanding、跨 ID 乱序的 AXI4 从口 + 同步 FIFO
+    testpoints:
+      - id: TP-refsub-02.01
+        desc: 串行单拍入队/出队 + STATUS 计数 + 满/空/非法参数/flush 边界
+        priority: P0
+        method: [dir]
+        cases: [refsub_tp02_01_dir_01]
+        coverage: [cg_refsub_tp02_01.cp_len, cg_refsub_tp02_01.cp_resp, cg_refsub_tp02_01.cp_strb,
+                   cg_refsub_tp02_01.cp_full, cg_refsub_tp02_01.cp_empty, cg_refsub_tp02_01.cp_flush]
+        configs: all
+        status: passing
+      - id: TP-refsub-02.02
+        desc: 串行突发 len=1..MAX_LEN + 部分 wstrb
+        priority: P0
+        method: [dir]
+        cases: [refsub_tp02_02_dir_01]
+        coverage: []
+        configs: all
+        status: passing
+      - id: TP-refsub-02.03
+        desc: 并发：多 ID + outstanding + 跨 ID 乱序完成（分阶段安全流量）
+        priority: P0
+        method: [rand]
+        cases: [refsub_tp02_03_rand_01]
+        coverage: [cg_refsub_tp02_03.cp_id, cg_refsub_tp02_03.cp_outstanding,
+                   cg_refsub_tp02_03.cp_ooo, cg_refsub_tp02_03.cp_burst]
+        configs: all
+        status: passing
+      - id: TP-refsub-02.04
+        desc: 负向：故意把期望改错 → mismatch → case FAIL 且退出码非 0（不进 testlist）
+        priority: P2
+        method: [dir]
+        cases: [refsub_tp02_04_dir_01]
+        coverage: []
+        configs: all
+        status: passing
+  - id: F3
+    name: C 自检查
+    desc: C 线程走 APB 配置通道读常量、写读 SCRATCH、读未映射地址，由 C golden 比对
+    testpoints:
+      - id: TP-refsub-03.01
+        desc: C 侧自检：ID / MAX_LEN 常量、SCRATCH 写读回、未映射地址读
+        priority: P1
+        method: [c]
+        cases: [refsub_tp03_01_c_01]
+        coverage: []
+        configs: all
+        status: passing
+  - id: F4
+    name: 形式化性质
+    desc: 对 design 直接跑 sby：APB 协议与寄存器语义、AXI 握手保持与响应顺序
+    testpoints:
+      - id: TP-refsub-04.01
+        desc: APB：PENABLE 只在 PSEL 之后、非 access 相无数据、写 SCRATCH 后读回一致
+        priority: P0
+        method: [formal]
+        cases: [refsub_tp04_01_formal_01]
+        coverage: []
+        configs: all
+        status: passing
+      - id: TP-refsub-04.02
+        desc: AXI：B/R 握手保持、bid 顺序 = AW 接受顺序、rlast 拍数 = arlen+1
+        priority: P0
+        method: [formal]
+        cases: [refsub_tp04_02_formal_01]
+        coverage: []
+        configs: all
+        status: passing
+      - id: TP-refsub-04.03
+        desc: "故意写错的性质必须报反例（expect: cex），证明 formal 流程真的在检查"
+        priority: P1
+        method: [formal]
+        cases: [refsub_tp04_03_formal_01]
+        coverage: []
+        configs: all
+        status: passing
