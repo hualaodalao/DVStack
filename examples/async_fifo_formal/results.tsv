@@ -1,0 +1,15 @@
+task	mode	engine	helpers	rtl_define	harness_param	status	seconds
+bmc_h0	bmc	smtbmc z3	0	-	-	PASS	152.2
+ind_h0	prove	smtbmc --induction z3	0	-	-	UNKNOWN	2.5
+pdr_h0	prove	abc pdr	0	-	-	TIMEOUT	901.8
+bmc_h5	bmc	smtbmc z3	5	-	-	PASS	264.0
+ind_h5	prove	smtbmc --induction z3	5	-	-	UNKNOWN	4.1
+pdr_h5	prove	abc pdr	5	-	-	TIMEOUT	901.4
+bmc_h10	bmc	smtbmc z3	10	-	-	PASS	246.4
+ind_h10	prove	smtbmc --induction z3	10	-	-	UNKNOWN	2.2
+pdr_h10	prove	abc pdr	10	-	-	TIMEOUT	901.9
+bmc_h20	bmc	smtbmc z3	20	-	-	PASS	376.0
+ind_h20	prove	smtbmc --induction z3	20	-	-	UNKNOWN	2.7
+pdr_h20	prove	abc pdr	20	-	-	TIMEOUT	901.6
+bmc_mut_prop	bmc	smtbmc z3	0	-	-set MUT_PROP 1	FAIL	62.9
+bmc_bug_full	bmc	smtbmc z3	0	SPIKE_BUG_FULL	-	FAIL	93.8
