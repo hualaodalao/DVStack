@@ -1,0 +1,6 @@
+# 默认配置：socdemo 没有需要 -G 覆盖的顶层参数。
+# plusargs 经 dv 以 +DV_PA_<NAME> 传入，socdemo_cfg.apply_cfg() 读取。
+name: cfg_default
+defines:  {}
+params:   {}
+plusargs: { WAIT_CYCLES: 200000 }

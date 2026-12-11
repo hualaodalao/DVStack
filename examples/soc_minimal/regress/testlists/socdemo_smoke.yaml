@@ -1,0 +1,11 @@
+# smoke 回归：三个正向 case；负向 socdemo_tp02_02_c_01 故意不进 testlist。schema 见 framework_spec.md §12。
+dut: socdemo
+tier: smoke
+defaults: {configs: [cfg_default], seeds: 1}
+tests:
+  - test: socdemo_tp01_01_c_01
+    tp: TP-socdemo-01.01
+  - test: socdemo_tp01_02_c_01
+    tp: TP-socdemo-01.02
+  - test: socdemo_tp02_01_c_01
+    tp: TP-socdemo-02.01

@@ -1,0 +1,16 @@
+# dvstack user repo 配置。schema 见 framework_spec.md §5.1。
+
+[framework]
+version = "0.1.0"
+
+[project]
+name = "soc_minimal"
+duts  = ["socdemo"]
+sim   = "verilator"
+
+[components]
+load = ["vip.apb"]   # 只用它的 passive agent 观测 APB3；激励全部来自 C 侧
+
+[[design]]
+name = "socdemo"
+path = "design"

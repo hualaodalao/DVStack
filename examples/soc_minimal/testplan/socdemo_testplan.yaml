@@ -1,0 +1,45 @@
+# testplan —— socdemo。唯一真源；`dv testplan check` 校验，`dv testplan md` 渲染。
+# schema 见 framework_spec.md §12。
+dut: socdemo
+version: 0.1
+features:
+  - id: F1
+    name: 软件驱动 DMA
+    desc: 激励全部来自自检查 C 测试（经桥走 MMIO），SV 侧只做被动观测与联合检查
+    testpoints:
+      - id: TP-socdemo-01.01
+        desc: 两级描述符链：start → 逐级搬运 → 链尾 done，目的区读回与源图样一致
+        priority: P0
+        method: [c]
+        cases: [socdemo_tp01_01_c_01]
+        coverage: []
+        configs: all
+        status: passing
+      - id: TP-socdemo-01.02
+        desc: 中断路径：irq_en=1 → C 侧轮询 IRQ_PEND → W1C 清中断后 irq 拉低、IRQ_PEND 读回 0
+        priority: P0
+        method: [c]
+        cases: [socdemo_tp01_02_c_01]
+        coverage: []
+        configs: all
+        status: passing
+  - id: F2
+    name: 多主一致性
+    desc: CPU 窗口写与 DMA 写交错时，两个 SRAM 端口的观测与单一影子内存保持一致
+    testpoints:
+      - id: TP-socdemo-02.01
+        desc: DMA 搬运期间 CPU 写不重叠区域；末尾两块区域全量读回一致，无写冲突
+        priority: P0
+        method: [c]
+        cases: [socdemo_tp02_01_c_01]
+        coverage: []
+        configs: all
+        status: passing
+      - id: TP-socdemo-02.02
+        desc: 负向：CPU 与 DMA 写同一批字 → 联合检查器报写冲突 → case FAIL、退出码非 0（不进 testlist）
+        priority: P2
+        method: [c]
+        cases: [socdemo_tp02_02_c_01]
+        coverage: []
+        configs: all
+        status: passing

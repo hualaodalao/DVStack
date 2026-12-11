@@ -80,8 +80,8 @@ testplan → testcase → testbench → regression → coverage → formal → r
 
 | ID | 标题 | 依赖 | 覆盖需求 |
 |---|---|---|---|
-| S1 | 仓库骨架与目录/命名规范 | — | 1 |
-| S2 | 方法学总纲与 testplan/testcase 模板 | S1 | 2,9 |
+| S1 | 仓库骨架与目录/命名规范 ✅ | — | 1 |
+| S2 | 方法学总纲与 testplan/testcase 模板 ✅ | S1 | 2,9 |
 | S3 | UVM 强约束骨架（hdl/uvm_lib）✅ | S1 | 3 |
 | S3b | 寄存器模型（外部生成的 uvm_reg 接入）✅ | S3,S6 | 3 |
 | S3c | 协议 VIP 导入与加载 ✅ | S1,S6 | 3 |
@@ -92,7 +92,7 @@ testplan → testcase → testbench → regression → coverage → formal → r
 | S8 | 覆盖率收敛与签核中枢 ✅ | S7,S2 | 6 |
 | S9 | Formal 流程集成 ✅ | S4 | 7 |
 | S10 | 参数化参考 subsystem 环境 ✅ | S3,S4,S5,S6,S7,S8 | 8,2,3,5,6 |
-| S11 | SoC 级复用集成 | S10,S5 | 8,4 |
+| S11 | SoC 级复用集成 ✅ | S10,S5 | 8,4 |
 | S12 | Review 与 signoff 门禁流程 ✅ | S8,S9,S7,S2 | 9,10,6 |
 
 ```mermaid
@@ -276,12 +276,13 @@ flowchart TD
   formal 3 case 全 ok（AXI 性质 depth 10，depth 20 在 z3 上超时）；`dv gate` PASS 零 waiver。复用手册 `docs/reuse_guide.md`；
   计划 `.agent/plan-s10-reference-subsystem.md`（as-built）。
 
-### S11 SoC 级复用集成
+### S11 SoC 级复用集成 ✅
 - **目标**：被动 agent + 软件驱动场景。
 - **任务**：① SoC env 模板（被动 monitor + 自检查 C 双轨）；② 中断/DMA 描述符/多主一致性场景；③ 软件驱动 harness 复用；④ SoC testplan + 联合 scoreboard。
-- **验收边界**：SoC 模板跑一个自检查 C 场景（中断/DMA）+ 被动 monitor 联合检查。
+- **验收边界**：SoC 模板跑一个自检查 C 场景（中断/DMA）+ 被动 monitor 联合检查。**已验证**：`examples/soc_minimal`（dut `socdemo`）3 个正向 c case 全 PASS（描述符链 compared 117 / 中断 73 且 `irq_seen=1 irq_exp=1` / 多主一致性 175，mismatches 全 0、`c_status=1`），负向写冲突 case FAIL 且退出码 1，`dv regress` 3/3 ok；`dv lint` / `dv lint filelist` / `dv testplan check` 全 OK；单测 278 项全绿；ref_subsystem（12/12、coverage PASS、formal 3/3、gate PASS 零 waiver）、vip_minimal（6/6）、minimal（5/5）未受影响。
 - **技术要点**：按接口决定软件/SV 归属；纯 BFM 回放掩盖软件 bug [37]；RISC-V 核接 riscv-dv+Spike [33][36]。
 - **依赖**：S10, S5。
+- **as-built**：框架侧只加两处最小面——`uvm_lib/checker/dvstack_checker_base.sv`（act-only 检查基类，被动观测没有序列写期望，不能用 in-order 的 `dvstack_scoreboard_base`）与 `c_cases/_shared/` 约定（`flow/csrc.py` + lint C7 禁止在此定义 `_main` 入口；仅当 `c_cases/<dut>` 存在时参与编译）。形态：激励全部来自自检查 C 测试（经桥走 MMIO），中断一律 C 侧轮询状态寄存器，观测点走 DUT 顶层输出端口，多种观测统一成一种事务进同一个 `act_imp`，期望由观测推演（影子寄存器 + 影子存储 + 描述符链状态机 + IRQ 计数），收尾一致性由 case 调 `final_check()`（tb 侧不得覆盖 `report_phase`）。不引入 CPU/ISA 模型、不做多 dut 仓库、不做 SoC 级 formal/coverage/gate 数字。手册 `docs/soc_guide.md`；计划 `.agent/plan-s11-soc-reuse.md`（as-built，含偏差表）。
 
 ### S12 Review 与 signoff 门禁流程 ✅
 - **目标**：四项门禁 + waiver + 报告。

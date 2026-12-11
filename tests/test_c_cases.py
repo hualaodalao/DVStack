@@ -180,6 +180,75 @@ class LintCCasesTest(unittest.TestCase):
         self.assertTrue(any("no function is imported" in w for w in warnings), warnings)
 
 
+SHARED_DRV_C = """#include "dvstack_c_plat.h"
+#include "demo_drv.h"
+
+DVSTACK_C_API unsigned int shared_read(unsigned int addr) {{ return addr; }}
+"""
+
+
+class SharedCCasesTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = make_c_repo(Path(self.tmp.name) / "repo")
+        self.shared = self.root / "c_cases" / "_shared"
+        (self.shared / "inc").mkdir(parents=True)
+        (self.shared / "demo_drv.h").write_text("#define DEMO_ID 0x534F4344u\n")
+        (self.shared / "inc" / "demo_reg.h").write_text("#define DEMO_CTRL 0x0Cu\n")
+        (self.shared / "demo_drv.c").write_text(SHARED_DRV_C)
+        pkg = self.root / "tb" / "demo" / "env" / "demo_pkg.sv"
+        pkg.write_text(pkg.read_text().replace(
+            "  import dvstack_pkg::*;",
+            '  import dvstack_pkg::*;\n'
+            '  import "DPI-C" function int unsigned shared_read(input int unsigned addr);'))
+
+    def lint(self):
+        return lint_c_cases(self.root, "demo")
+
+    def test_sources_headers_and_incdirs(self):
+        sources, headers, incdirs, cases = c_sources(self.root, "demo")
+        self.assertIn(self.shared / "demo_drv.c", sources)
+        self.assertIn(self.shared / "demo_drv.h", headers)
+        self.assertIn(self.shared / "inc" / "demo_reg.h", headers)
+        self.assertIn(self.shared, incdirs)
+        self.assertIn(self.shared / "inc", incdirs)
+        self.assertEqual(incdirs[-1], C_API_DIR)
+        self.assertEqual(cases, [CASE])
+
+    def test_ignored_without_dut_c_cases(self):
+        import shutil
+
+        shutil.rmtree(self.root / "c_cases" / "demo")
+        shutil.rmtree(self.root / "tests" / "demo" / "c")
+        self.assertEqual(c_sources(self.root, "demo"), ([], [], [], []))
+        self.assertEqual(self.lint(), ([], []))
+
+    def test_clean(self):
+        self.assertEqual(self.lint(), ([], []))
+
+    def test_simulator_header_rejected(self):
+        (self.shared / "demo_drv.c").write_text('#include "verilated.h"\n' + SHARED_DRV_C)
+        errors, _ = self.lint()
+        self.assertTrue(any("simulator header" in e and "_shared" in e for e in errors), errors)
+
+    def test_main_rejected(self):
+        (self.shared / "demo_drv.c").write_text("int main(void) { return 0; }\n" + SHARED_DRV_C)
+        errors, _ = self.lint()
+        self.assertTrue(any("main() is not allowed" in e and "_shared" in e for e in errors), errors)
+
+    def test_entry_symbol_rejected(self):
+        (self.shared / "demo_drv.c").write_text(
+            "int demo_tp01_09_c_01_main(void) { return 0; }\n" + SHARED_DRV_C)
+        errors, _ = self.lint()
+        self.assertTrue(any("_main entry is only allowed" in e for e in errors), errors)
+
+    def test_dpi_visible_symbol_needs_c_linkage(self):
+        (self.shared / "demo_drv.c").write_text(SHARED_DRV_C.replace("DVSTACK_C_API ", ""))
+        errors, _ = self.lint()
+        self.assertTrue(any("C linkage" in e and "_shared" in e for e in errors), errors)
+
+
 class CountingBackend(Backend):
     name = "fake"
     c_supported = True
@@ -240,6 +309,14 @@ class BuildCTest(unittest.TestCase):
         self.assertTrue(any(s.endswith("dvstack_c_dispatch.c") for s in sources))
         self.assertTrue(any(s.endswith("dvstack_c_plat.c") for s in sources))
         self.assertIn(str(C_API_DIR), incdirs)
+
+    def test_shared_sources_on_command_line(self):
+        shared = self.root / "c_cases" / "_shared"
+        shared.mkdir()
+        (shared / "drv.c").write_text("int dv_shared_helper(void) { return 0; }\n")
+        self.build()
+        sources, _ = CountingBackend.c_args[0]
+        self.assertTrue(any(s.endswith("_shared/drv.c") for s in sources), sources)
 
     def test_without_c_cases_no_c_args(self):
         import shutil

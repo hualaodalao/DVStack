@@ -4,22 +4,35 @@ from .config import PKG_DIR
 
 C_API_DIR = PKG_DIR / "hdl" / "c"
 C_PLAT_C = C_API_DIR / "dvstack_c_plat.c"
+SHARED_DIR_NAME = "_shared"
+
+
+def _shared_incdirs(shared: Path) -> list[Path]:
+    """_shared 根目录 + 其下含头文件的子目录（排序）；驱动代码跨 dut 复用时 include 路径同源。"""
+    if not shared.is_dir():
+        return []
+    return [shared, *sorted(p for p in shared.rglob("*") if p.is_dir() and any(p.glob("*.h")))]
 
 
 def c_sources(root: Path, dut: str) -> tuple[list[Path], list[Path], list[Path], list[str]]:
     """c_cases/<dut> 的编译源、头文件、include 目录与自检查入口 case 列表。
 
+    c_cases/_shared 下的源与头在 c_cases/<dut> 存在时一并参与编译。
     目录不存在时四项全空，dv build 的 filelist 与命令保持与没有 C 辅助 case 时一致。
     """
     base = root / "c_cases" / dut
     if not base.is_dir():
         return [], [], [], []
+    shared = root / "c_cases" / SHARED_DIR_NAME
     sources = sorted(base.rglob("*.c"))
     headers = sorted(base.rglob("*.h"))
+    if shared.is_dir():
+        sources += sorted(shared.rglob("*.c"))
+        headers += sorted(shared.rglob("*.h"))
     selftest = base / "selftest"
     cases = sorted(p.name for p in selftest.iterdir() if p.is_dir()) if selftest.is_dir() else []
     incdirs: list[Path] = []
-    for d in [base / "common", *[selftest / c for c in cases], C_API_DIR]:
+    for d in [base / "common", *_shared_incdirs(shared), *[selftest / c for c in cases], C_API_DIR]:
         if d.is_dir() and d not in incdirs:
             incdirs.append(d)
     return [*sources, C_PLAT_C], headers, incdirs, cases

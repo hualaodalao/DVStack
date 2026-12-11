@@ -16,9 +16,10 @@ DvStack 是**流程与约束**，不是某个 DUT 的 testbench。它规定验�
 |---|---|---|---|
 | unit | 单个模块/PE | 用户自建，可用 UVM 或 Verilator 直测 | wrapper 模板、C golden |
 | subsystem | 一个功能块（DMA、加速器、LLC） | `tb/<dut>/`：UVM env + VIP + scoreboard | uvm_lib 骨架、协议 VIP（`vip.apb` / `vip.axi`，按需加载）、C golden、flow/regress |
-| SoC | 多子系统 + CPU + 存储 | `tb/soc/`：被动 UVM monitor + 自检查 C 测试 | 被动 VIP（AXI4 VIP 无 passive monitor，在 tb 侧自写）、联合 scoreboard、C harness |
+| SoC | 多子系统 + 存储 + 中断 | `tb/<dut>/`：被动 UVM monitor + 自检查 C 测试 | 被动 VIP（`vip.apb` passive；AXI4 VIP 无 passive monitor，在 tb 侧自写）、`dvstack_checker_base` 联合检查、`c_cases/_shared/` C harness |
 
 两级复用指 subsystem 与 SoC 之间：subsystem 的 agent 以 passive 模式进 SoC env，scoreboard 并入联合检查，C 测试在两级之间原样复用。
+SoC 层的形态、描述符链与多主一致性怎么判见 `docs/soc_guide.md`（示例 `examples/soc_minimal`）。
 
 ---
 

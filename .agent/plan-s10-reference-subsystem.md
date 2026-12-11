@@ -1,6 +1,6 @@
 # S10 参考 subsystem（refsub）实施计划
 
-状态：已确认范围（配置通道 APB3 + 数据通道 AXI4，AXI4 要 outstanding / 多 ID / 乱序），实施中。
+状态：已实施完成（as-built 见 §9；提交 `8760305`）。
 依赖 S3 / S4 / S5 / S6 / S7 / S8 均已完成。
 
 ---

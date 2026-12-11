@@ -15,6 +15,7 @@ package dvstack_pkg;
   `include "dvstack_monitor_base.sv"
   `include "dvstack_agent_base.sv"
   `include "dvstack_scoreboard_base.sv"
+  `include "dvstack_checker_base.sv"
   `include "dvstack_coverage_base.sv"
   `include "dvstack_vip_adapter.sv"
   `include "dvstack_ral_base.sv"

@@ -38,13 +38,23 @@ C 线程                        平台层（框架 C）                SV 桥（
 │   ├── common/                     # 公共头（可选）
 │   ├── golden/*.c                  # C golden model：普通 C 函数，由 tb/<dut>/** 里 import "DPI-C" 调用
 │   └── selftest/<case>/<case>.c    # 自检查 C 测试；入口 int <case>_main(void)
+├── c_cases/_shared/                # 跨 dut 复用的驱动（寄存器偏移、描述符填充、轮询）；不得定义 _main 入口
 ├── tests/<dut>/c/<case>.sv         # UVM 侧 case（agent 被动，激励来自桥）
 └── tb/<dut>/env/<dut>_pkg.sv       # scoreboard import golden；env 建 <dut>_c_bridge
 ```
 
 case 名 = 目录名 = 文件名 = `<dut>_tp<nn>_<mm>_c_<idx>`，四处必须一致（`selftest/<case>/`、`tests/<dut>/c/<case>.sv`、testplan 的 `cases:`、testlist 的 `test:`）。
 
-`c_cases/<dut>/` 不存在时：dv 不生成任何 C 相关文件、不编译任何 C、`files.f` 与没有 C 辅助 case 时完全一致。
+`c_cases/<dut>/` 不存在时：dv 不生成任何 C 相关文件、不编译任何 C、`files.f` 与没有 C 辅助 case 时完全一致（`c_cases/_shared/` 也一并不参与）。
+
+### 2.1 跨 dut 复用：`_shared`
+
+同一仓库里多个 dut 共用一份驱动（寄存器偏移、描述符填充、状态轮询）时放在 `c_cases/_shared/`：
+
+- 编译：`c_cases/_shared/**` 的 `.c` 与 `.h` 进编译命令行与 stamp；include 目录顺序为 `common` → `_shared` 根 → `_shared` 下含 `.h` 的子目录 → 各 `selftest/<case>/` → 包内 `hdl/c`。
+- 只在 `c_cases/<dut>` 存在时参与，所以没有 C 辅助 case 的 dut 完全不受影响。
+- 入口符号只属于 `selftest/<case>/`：`_shared` 下定义 `int <x>_main(` 会被 `dv lint` 的 C7 拦下；`_shared` 仍受 C1（仿真器头）/ C2（`main()`）/ C6（C linkage）约束。
+- `_shared` 只做仓库内复用，不跨仓库、不做 C 侧包管理。
 
 ---
 
@@ -236,14 +246,27 @@ DV_RESULT: TEST=demo_tp01_05_c_01 CONFIG=cfg_example SEED=1 STATUS=PASS
 | 桥启动了但 `writes=0 reads=0 status=-1` | 入口名与 `<case>_main` 不一致（dispatch 返回 -1），或 case 名 kind 段不是 `c` |
 | `c_status: -1` 且 SV 侧却判了 PASS | 桥没把 C 状态写进 metrics（`is_c_case` 没识别出 case 名）；`flow/run.py` 按 case 文件位置强制 FAIL，不会漏过 |
 | C 事务时序错乱 | `wait_tick()` 的一拍定义与总线时序不一致；桥每拍只 poll 一次 |
-| 改了 C 头文件没重编 | 只有 `c_cases/<dut>/` 下的源与头进 stamp；放在别处的头不会被跟踪 |
+| 改了 C 头文件没重编 | 只有 `c_cases/<dut>/` 与 `c_cases/_shared/` 下的源与头进 stamp；放在别处的头不会被跟踪 |
 
 ---
 
 ## 8. 复用到 FPGA / 硅后
 
 C 测试源码不动，只替换平台层实现：自己写一份 `dvstack_c_plat.c`（`dv_write32` / `dv_read32` 打到真实 MMIO 地址，`dv_status` 写真实状态寄存器或内存标记），用同样的 `dvstack_c_plat.h` 编译即可。
-SoC 级（真实 CSR）映射见主计划 S11。
+SoC 级（真实 CSR）形态见 `docs/soc_guide.md` 与主计划 S11。
+
+### 8.1 中断一律用轮询
+
+平台 API 只有 `dv_write32` / `dv_read32` / `dv_status`，没有事件通道。所以中断写成 **C 侧轮询状态寄存器**
+（`STATUS.done` / `IRQ_PEND`），SV 侧的被动 IRQ monitor 只做计数比对：
+
+```c
+while (polls-- > 0) { if (dv_read32(SOCDEMO_REG_IRQPEND) & SOCDEMO_IRQ_PEND) break; }
+dv_write32(SOCDEMO_REG_IRQPEND, SOCDEMO_IRQ_PEND);   /* W1C 清中断 */
+```
+
+不用"SV 读 hook 里阻塞等中断"：机制上可行（`post()` 阻塞到 `done()`，hook 可以消耗仿真时间），
+但同一份 C 代码在硅后行为会不同；轮询写法原样上 FPGA / 硅后。轮询必须带上限，超时 `dv_status(DV_STATUS_FAIL)`。
 
 ---
 

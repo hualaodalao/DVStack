@@ -5,6 +5,7 @@ from pathlib import Path
 
 from ..testplan import CASE_RE
 from .config import LOCK_NAME, PKG_DIR, design_filelist
+from .csrc import SHARED_DIR_NAME
 
 PHASES = ("build", "connect", "end_of_elaboration", "start_of_simulation", "run",
           "extract", "check", "report", "final")
@@ -260,7 +261,11 @@ def lint_c_cases(root: Path, dut: str) -> tuple[list[str], list[str]]:
         return errors, warnings
 
     c_files = sorted(base.rglob("*.c"))
-    texts = {p: strip_comments(p.read_text()) for p in [*c_files, *sorted(base.rglob("*.h"))]}
+    shared = root / "c_cases" / SHARED_DIR_NAME
+    shared_files = ([*sorted(shared.rglob("*.c")), *sorted(shared.rglob("*.h"))]
+                    if shared.is_dir() else [])
+    texts = {p: strip_comments(p.read_text())
+             for p in [*c_files, *sorted(base.rglob("*.h")), *shared_files]}
 
     # C1 / C2：可移植性
     for p, text in texts.items():
@@ -295,6 +300,12 @@ def lint_c_cases(root: Path, dut: str) -> tuple[list[str], list[str]]:
         if hits and not any(_c_linkage_ok(texts[p], sym) for p in hits):
             errors.append(f"{_rel(root, hits[0])}: {sym} is DPI-visible and must keep C linkage "
                           f"(declare it with DVSTACK_C_API from dvstack_c_plat.h)")
+
+    # C7：入口符号只属于 selftest；_shared 是跨 dut 复用的驱动代码
+    for p in sorted(shared.rglob("*.c")) if shared.is_dir() else []:
+        if re.search(r"(?m)^\s*int\s+\w+_main\s*\(", texts[p]):
+            errors.append(f"{_rel(root, p)}: _main entry is only allowed in "
+                          f"c_cases/{dut}/selftest/<case>/")
 
     # C5：golden 里的函数没被任何 tb DPI import 用到
     golden = base / "golden"

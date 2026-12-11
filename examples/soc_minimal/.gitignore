@@ -1,0 +1,8 @@
+build/
+regress/results/
+.dv/
+*.vcd
+*.fst
+*.fsdb
+*.ucdb
+__pycache__/

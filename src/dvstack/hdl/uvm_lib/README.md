@@ -15,6 +15,7 @@
 | `dvstack_driver_base #(REQ,RSP)` | `get_next_item` → `item_done` 循环 | `drive_item(REQ)` `build_extra()` |
 | `dvstack_monitor_base #(T)` | `ap`（analysis port）写出 | `observe(output T)`（无事务时置 `null`）`build_extra()` |
 | `dvstack_scoreboard_base #(T)` | `exp_imp`/`act_imp`、期望队列、in-order 比对、mismatch 计数 | `compare(exp, act)` `item_str(T)` |
+| `dvstack_checker_base #(T)` | act-only（无期望队列）：`act_imp` → `check()`、mismatch 计数、`report_phase` 打 `checker: checked=<n> failed=<m>` | `check(T)` `item_str(T)` |
 | `dvstack_coverage_base #(T)` | `uvm_subscriber` 接口 | `sample(T)` |
 | `dvstack_vip_adapter #(VIP_TXN, DV_TXN)` | 三方 tx → `ap` | `convert(VIP_TXN)` |
 | `dvstack_ral_base` | build：建模型/adapter、`lock_model`、`reset`；connect：`set_sequencer`、`set_auto_predict(1)`、backdoor 分支；工具 `set_map_endianness(blk, endian, byte_addressing=1)` | `create_model()` `create_adapter()` `get_sequencer()` `get_hdl_path_root()` `apply_mapping()` |
@@ -41,8 +42,9 @@ virtual function dvstack_driver_base #(REQ, RSP) create_driver();
 virtual task drive_item(REQ item);
 virtual task observe(output T t);
 virtual function void build_extra();                         // build 期初始化（建 analysis port、$cast cfg），不覆盖 phase
-// scoreboard / coverage / vip
+// scoreboard / checker / coverage / vip
 virtual function bit compare(T expected, T actual);
+virtual function bit check(T t);                             // checker：返回 0 记 mismatch
 virtual function string item_str(T t);
 virtual function void sample(T t);
 virtual function DV_TXN convert(VIP_TXN v);                 // 返回 null 表示丢弃

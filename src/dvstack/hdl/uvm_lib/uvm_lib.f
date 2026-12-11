@@ -3,6 +3,7 @@
 +incdir+base
 +incdir+agent
 +incdir+scoreboard
++incdir+checker
 +incdir+coverage
 +incdir+vip
 +incdir+ral

@@ -76,7 +76,24 @@ refsub 的 AXI4 从口允许多个事务同时在途、跨 ID 乱序完成。四
 
 ---
 
-## 5. 参考文件索引（`examples/ref_subsystem/`）
+## 5. SoC 层：软件驱动 + 被动观测
+
+激励全部来自软件（C 测试经桥走 MMIO）、每条通路只做被动观测时，参考 `examples/soc_minimal/`（dut `socdemo`），手册 `docs/soc_guide.md`。与 subsystem 相比换掉的部分：
+
+| 项 | subsystem | SoC |
+|---|---|---|
+| 激励 | UVM 序列写 `sb.exp_imp` | 自检查 C 测试（`c_cases/<dut>/selftest/<case>/`） |
+| agent | active | 全部 passive（`cfg.is_active = 0`；`apb_agent.active = 0`） |
+| 检查 | `dvstack_scoreboard_base`（in-order 期望队列） | `dvstack_checker_base`（act-only，期望由观测推演） |
+| 观测事务 | 每通道一种 | 统一成一种（`kind` 字段），进同一个 `act_imp` |
+| 驱动复用 | `c_cases/<dut>/golden` | `c_cases/_shared/`（跨 dut，lint C7 禁止在此定义入口） |
+| 收尾 | `report_phase` 里的残留期望 | case 调检查器的 `final_check()`（tb 侧不得覆盖 `report_phase`） |
+
+观测 agent 必须继承 `dvstack_agent_base #(T,T)` 并在 env 的 `create_components()` 里创建；观测点走 DUT 顶层输出端口，不用 bind / 层次引用。
+
+---
+
+## 6. 参考文件索引（`examples/ref_subsystem/`）
 
 | 主题 | 文件 |
 |---|---|
