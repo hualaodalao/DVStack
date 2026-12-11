@@ -10,3 +10,12 @@ __pycache__/
 **/coverage/results/
 **/signoff/results/
 **/.dv/
+
+# 临时产物：日志、形式化/工具工作目录、波形
+*.log
+work/
+*.vcd
+*.fst
+*.fsdb
+*.ucdb
+.DS_Store
