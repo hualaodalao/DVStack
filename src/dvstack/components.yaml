@@ -18,6 +18,11 @@ components:
     sha256: "TBD"
     filelist: cell_model.f
 
+  - name: vip.apb
+    kind: vip
+    version: "0.1.0"
+    filelist: hdl/vip/apb/apb.f
+
   - name: vip.axi
     kind: vip
     version: "0.1.0"

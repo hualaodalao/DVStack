@@ -84,7 +84,7 @@ testplan → testcase → testbench → regression → coverage → formal → r
 | S2 | 方法学总纲与 testplan/testcase 模板 | S1 | 2,9 |
 | S3 | UVM 强约束骨架（hdl/uvm_lib）✅ | S1 | 3 |
 | S3b | 寄存器模型（外部生成的 uvm_reg 接入）✅ | S3,S6 | 3 |
-| S3c | 协议 VIP 导入与加载 | S1,S6 | 3 |
+| S3c | 协议 VIP 导入与加载 ✅ | S1,S6 | 3 |
 | S4 | RTL 导入契约与 wrapper 模板 ✅ | S1 | 1,3 |
 | S5 | C/SystemC 辅助 case 集成 ✅ | S3 | 4 |
 | S6 | Python 构建/运行流程 ✅ | S3,S4 | 5 |
@@ -185,12 +185,25 @@ flowchart TD
   结果：`examples/ref_subsystem` 的 `TP-refsub-05.01`（P0）PASS、smoke 回归 12 job 全 ok、coverage PASS、formal 3/3 ok、`dv gate` PASS 零 waiver、
   单测 258 个全绿、backdoor 守卫负向验证为 fatal。手册 `docs/ral_guide.md`；计划 `.agent/plan-s3b-ral.md`（as-built）。
 
-### S3c 协议 VIP 导入与加载
+### S3c 协议 VIP 导入与加载 ✅ 已完成
 - **目标**：三方 VIP（AXI/APB/UHCI 等）可按组件登记、按需加载，经 `dvstack_vip_adapter` 接入骨架。
 - **任务**：① `hdl/vip/<name>/` 目录与 `components.yaml` `kind: vip` 登记格式（filelist、version、依赖）；② `dv.toml [components].load` 加载后 filelist 自动挂接；③ VIP 版本锁定进 dv.lock；④ 一条协议 VIP 的接入示例（env 例化 + adapter）。
 - **验收边界**：`dv init` 仓库 load 一个 VIP 后 `dv build` 可编译，monitor 事务经 adapter 进 scoreboard。
 - **技术要点**：骨架只约束接入方式（显式 cfg 句柄、adapter convert），不规定 VIP 内部结构。
 - **依赖**：S1, S6。
+- **as-built**：范围按用户确认收窄为**框架自带最小 VIP**（不引入三方 VIP），两个协议：`vip.apb`（APB3 master）与 `vip.axi`（AXI4 master 发激励 + slave 当内存）。
+  落地：`src/dvstack/hdl/vip/{apb,axi}/`（interface + package + `<proto>.f` + README，**只依赖 `uvm_pkg`**）；`components.yaml` 登记 `kind: vip`、filelist 为 package 内路径；
+  `dv sync` 只校验 filelist 存在并写 `dv.lock`（`kind`/`version`/`path` 相对包目录/`filelist`，不拉取、不记 sha256）；`dv build` 在 uvm_lib 之后、design 之前生成 `# component <filelist 名>` 段；
+  `flow/lint.py` 新增 `lock_components()` / `component_pkgs()` / `component_dir()`（`import <x>_pkg` 放行已加载组件目录下的 `*_pkg.sv`，未加载仍 WARN），
+  `lint_filelists()` 增加组件 filelist 检查（复用 design 规则，错误前缀 `component <name>:`）。
+  VIP 机制：APB driver 在 access 握手把 `rdata`/`slverr` 写回 item；AXI master 请求发出后立即 `item_done()`、响应异步填回并置 `completed`（序列 `wait_done()`、`max_outstanding` 控制并发、B/R 按 ID 配对），
+  AXI slave 是内存模型（`mem_base`/`mem_size`/`resp_latency` + backdoor `write_word`/`read_word`/`fill`，越界与 `WRAP` 回 `SLVERR` 且不改内存）；两者都在事务完成时发 `ap`。
+  限制：位宽固定（APB 32/32、AXI ID 4 / 地址 32 / 数据 32）、AXI 信号面最小、无 passive monitor（`active=0` 时 agent 不建子组件）、无跨 ID 乱序、无协议检查器。
+  坑：Verilator 下 `wait(<带函数调用的表达式>)` 会一直卡在当前时刻，VIP 内部一律用 `@(posedge clk)` 轮询；scoreboard 是 in-order FIFO，多笔在途时只能把同方向的相邻事务合成一批。
+  结果：新增自包含示例 `examples/vip_minimal/`（dut `vipdemo`：APB3 master → 寄存器、AXI4 master → 从口 RAM、AXI4 slave → 主口 copy engine）——
+  `dv lint` / `dv lint filelist` / `dv testplan check` 全 OK，4 个 case 全 PASS（compared 18 / 13 / 13 / 9，mismatches 0），`dv regress`（`vipdemo_smoke`）6/6 ok；
+  `examples/ref_subsystem` 未受影响（`dv lint` OK、`dv regress --cov` 12/12 ok、coverage PASS、formal 3/3 ok、`dv gate` PASS 零 waiver）；单测 270 个全绿。
+  手册 `docs/vip_guide.md`；计划 `.agent/plan-s3c-vip.md`（as-built）。
 
 ### S4 RTL 导入契约与 wrapper 模板 ✅ 已完成
 - **目标**：design 仓库契约落地 + 平铺端口 wrapper 模板。

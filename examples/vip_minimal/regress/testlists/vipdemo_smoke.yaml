@@ -1,0 +1,14 @@
+# smoke 回归：每个 testpoint 至少 1 个 case。schema 见 framework_spec.md §12。
+dut: vipdemo
+tier: smoke
+defaults: {configs: [cfg_default], seeds: 1}
+tests:
+  - test: vipdemo_tp01_01_dir_01
+    tp: TP-vipdemo-01.01
+  - test: vipdemo_tp02_01_dir_01
+    tp: TP-vipdemo-02.01
+  - test: vipdemo_tp03_01_dir_01
+    tp: TP-vipdemo-03.01
+  - test: vipdemo_tp03_02_rand_01
+    tp: TP-vipdemo-03.02
+    seeds: 3

@@ -1,0 +1,16 @@
+# dvstack user repo 配置。schema 见 framework_spec.md §5.1。
+
+[framework]
+version = "0.1.0"
+
+[project]
+name = "vip_minimal"
+duts  = ["vipdemo"]
+sim   = "verilator"
+
+[components]
+load = ["vip.apb", "vip.axi"]   # 随 wheel 安装的协议 VIP，无需 dv sync 拉取
+
+[[design]]
+name = "vipdemo"
+path = "design"

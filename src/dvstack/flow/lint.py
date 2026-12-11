@@ -1,9 +1,10 @@
 import re
 import shlex
+import tomllib
 from pathlib import Path
 
 from ..testplan import CASE_RE
-from .config import design_filelist
+from .config import LOCK_NAME, PKG_DIR, design_filelist
 
 PHASES = ("build", "connect", "end_of_elaboration", "start_of_simulation", "run",
           "extract", "check", "report", "final")
@@ -31,6 +32,30 @@ def strip_comments(text: str) -> str:
 
 def user_files(root: Path, dut: str) -> list[Path]:
     return sorted((root / "tb" / dut).rglob("*.sv")) + sorted((root / "tests" / dut).rglob("*.sv"))
+
+
+def lock_components(root: Path) -> list[dict]:
+    """dv.lock 里登记的组件；没跑过 dv sync 时返回空表，lint 不因此失败。"""
+    path = root / LOCK_NAME
+    if not path.is_file():
+        return []
+    with path.open("rb") as fh:
+        return tomllib.load(fh).get("component", []) or []
+
+
+def component_dir(root: Path, comp: dict) -> Path:
+    base = PKG_DIR if comp.get("kind") == "vip" else root
+    return base / comp.get("path", "")
+
+
+def component_pkgs(root: Path) -> set[str]:
+    """已加载组件提供的 package 名（<x>_pkg.sv 的词干）。"""
+    pkgs: set[str] = set()
+    for c in lock_components(root):
+        d = component_dir(root, c)
+        if d.is_dir():
+            pkgs |= {p.stem for p in d.glob("*_pkg.sv")}
+    return pkgs
 
 
 def _is_formal(root: Path, path: Path) -> bool:
@@ -70,6 +95,7 @@ def lint_structure(root: Path, dut: str, duts: list[str]) -> tuple[list[str], li
     warnings: list[str] = []
     files = user_files(root, dut)
     ral_pkgs = {p.stem for p in (root / "ral").glob("*.sv")}
+    comp_pkgs = component_pkgs(root)
     bases: dict[str, str] = {}
     for path in files:
         for name, base in CLASS_RE.findall(strip_comments(path.read_text())):
@@ -111,7 +137,8 @@ def lint_structure(root: Path, dut: str, duts: list[str]) -> tuple[list[str], li
                 errors.append(f"{rel}:{line}: config_db scope must be exact (no wildcard)")
         for m in re.finditer(r"\bimport\s+(\w+)_pkg::\*", code):
             if (m.group(1) not in duts and m.group(1) not in FRAMEWORK_PKGS
-                    and f"{m.group(1)}_pkg" not in ral_pkgs):
+                    and f"{m.group(1)}_pkg" not in ral_pkgs
+                    and f"{m.group(1)}_pkg" not in comp_pkgs):
                 warnings.append(f"{rel}: imports {m.group(1)}_pkg which is not in dv.toml duts")
     return errors, warnings
 
@@ -174,7 +201,8 @@ def lint_design_filelist(path: Path, base: Path) -> tuple[list[str], dict]:
     return errors, defines
 
 
-def lint_filelists(root: Path, designs: list[dict]) -> tuple[list[str], dict]:
+def lint_filelists(root: Path, designs: list[dict],
+                   components: list[dict] | None = None) -> tuple[list[str], dict]:
     errors: list[str] = []
     defines: dict[str, dict] = {}
     for d in designs:
@@ -186,6 +214,13 @@ def lint_filelists(root: Path, designs: list[dict]) -> tuple[list[str], dict]:
         errs, defs = lint_design_filelist(fl, base)
         errors += [f"design {d['name']}: {e}" for e in errs]
         defines[d["name"]] = defs
+    for c in components or []:
+        fl = component_dir(root, c) / c.get("filelist", "")
+        if not fl.is_file():
+            errors.append(f"component {c.get('name')}: {fl} not found")
+            continue
+        errs, _ = lint_design_filelist(fl, fl.parent)
+        errors += [f"component {c.get('name')}: {e}" for e in errs]
     return errors, defines
 
 

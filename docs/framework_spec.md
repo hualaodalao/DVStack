@@ -1,6 +1,6 @@
 # DvStack 验证框架规范
 
-> 状态：S2 as-built（2026-12-02）；每实现完一个 story 更新
+> 状态：S3c as-built（2026-12-11）；每实现完一个 story 更新
 > 能力声明分三档：**已定义**（本文有 schema/约定）/ **已实现**（代码落地）/ **已验证**（有运行证据）。下文每项标注当前档位。
 
 ---
@@ -11,7 +11,7 @@
 |---|---|---|
 | RTL / design 仓库 | 不含；规定 design 仓库契约（§4.3）并提供契约骨架模板 | 不拷贝 RTL；`dv.toml` 登记设计仓库，`dv sync` 导入到 `.dv/designs/` |
 | testbench 骨架 | `hdl/uvm_lib/`：base_test / base_env / base_sequence / scoreboard_base / coverage_base，hook-only 扩展 | `tb/<dut>/`：top、wrapper、env、DUT 专属 agent、config |
-| 协议 VIP | `hdl/vip/<proto>/`：可选组件，用户按需加载 | 无（通用协议一律用 framework vip） |
+| 协议 VIP | `hdl/vip/<proto>/`：可选组件，用户按需加载；已提供 `vip.apb`（APB3 master）与 `vip.axi`（AXI4 master/slave）（§18） | 无（通用协议一律用 framework vip） |
 | 宏行为模型 | `components.yaml` 登记，`dv sync` 拉取 | `.dv/components/`（gitignore） |
 | 工具版本 | `toolchain.yaml` 规定，`dv` 校验 | 遵守，不覆盖 |
 | 流程 | `src/dvstack/`：init / sync / lint / build / run / regress / coverage / gate | `Makefile` 薄封装转调 `dv` |
@@ -32,10 +32,11 @@ DvStack/
 ├── pyproject.toml              # name dvstack, script dv；package data: hdl/** templates/** *.yaml
 ├── Makefile                    # install / test / package
 ├── docs/framework_spec.md      # 本 spec
-├── docs/methodology.md  testcase_guide.md  review_checklist.md  formal_guide.md  coverage_guide.md  gate_guide.md  c_case_guide.md  ral_guide.md
+├── docs/methodology.md  testcase_guide.md  review_checklist.md  formal_guide.md  coverage_guide.md  gate_guide.md  c_case_guide.md  ral_guide.md  vip_guide.md
 ├── tests/                      # framework 自测（unittest）
 ├── examples/minimal/           # 骨架最小可运行示例（不随 wheel 打包；S6 flow 的首个验证对象）
 ├── examples/ref_subsystem/     # 参考 subsystem：APB3 配置 + AXI4 数据双通道、并发、C 辅助 case、formal、coverage、gate 全链路（S10）
+├── examples/vip_minimal/       # 协议 VIP 接入示例：APB3 master + AXI4 master + AXI4 slave 三个 VIP 角色（S3c，§18）
 ├── .agent/CONTEXT.md           # plan-s1/s2/s3、spike 报告
 └── src/dvstack/
     ├── __init__.py  cli.py  init.py  testplan.py
@@ -49,7 +50,7 @@ DvStack/
     ├── hdl/
     │   ├── uvm_lib/           # 强约束骨架（§6）：dvstack_pkg.sv、base/ agent/ scoreboard/ coverage/ vip/ clk_rst/ c/ ral/、uvm_lib.f、README.md
     │   ├── c/                 # C 平台 API（S5，§16）：dvstack_c_plat.h、dvstack_c_plat.c
-    │   ├── vip/README.md       # 协议 VIP（可选组件，S3c）
+    │   ├── vip/               # 协议 VIP（可选组件，S3c，§18）：apb/、axi/，各含 if + pkg + <proto>.f + README.md
     │   └── rtl_wrap/           # wrapper/bind 模板（S4）：wrap.sv.tmpl、bind.sv.tmpl、README.md
     └── templates/
         ├── project/            # user repo 脚手架（§3）：layout.yaml、dv.toml.tmpl、Makefile.tmpl、_meta/
@@ -60,7 +61,7 @@ DvStack/
         └── testcase/           # dir/rand/c/formal case 骨架（只实现 hook）
 ```
 
-档位：目录与打包 **已实现**（S1）；`dv --version` / `dv init` **已验证**（干净 venv 装 wheel 后生成 demo）；`hdl/uvm_lib` 骨架 **已实现并在 Verilator 上验证**（S3，`examples/minimal` PASS/FAIL 路径）；`flow/`（sync/lint/build/run/wave）**已实现并在 Verilator 上验证**（S6；VCS backend 命令已实现但**未验证**）；`regress/`（testlist 展开 + 并行调度 + 结果库 + triage）**已实现并在 Verilator 上验证**（S7；VCS 未验证）；`rtl_wrap`（wrapper/bind 模板 + 示例 + 接入指南）**已实现并在 Verilator 上验证**（S4；VCS 未验证）；`coverage/`（dat 解析合并 + scope + testplan 对账 + 阈值 + 报告）**已实现并在 Verilator 上验证**（S8；VCS 未实现，按后端契约报"未实现"）；`gate/`（四项门禁 + waiver + 签核报告）**已实现并在 Verilator 上验证**（S12，纯读已有产物，不依赖仿真器）；C 辅助 case（`hdl/c/` 平台层 + `uvm_lib/c/` 桥 + `flow/csrc.py` + `dv lint` C1–C6）**已实现并在 Verilator 上验证**（S5；VCS 未验证；平台层用 pthread，Windows/MSVC 不支持）；寄存器模型接入（`uvm_lib/ral/` 两个基类 + `files.f` 的 `ral` 段 + backdoor 后端契约）**已实现并在 Verilator 上验证**（S3b，§17；VCS 未验证）；参考示例 `examples/ref_subsystem/` **已实现并在 Verilator 上验证**（S10：APB3 + AXI4 双通道、并发 outstanding / 多 ID / 乱序、C 辅助 case、3 条 formal、coverage、gate 全链路；S3b 补 RAL case 后 smoke 回归 12 job、gate PASS 零 waiver）；skills/ 待 story 认领后创建。
+档位：目录与打包 **已实现**（S1）；`dv --version` / `dv init` **已验证**（干净 venv 装 wheel 后生成 demo）；`hdl/uvm_lib` 骨架 **已实现并在 Verilator 上验证**（S3，`examples/minimal` PASS/FAIL 路径）；`flow/`（sync/lint/build/run/wave）**已实现并在 Verilator 上验证**（S6；VCS backend 命令已实现但**未验证**）；`regress/`（testlist 展开 + 并行调度 + 结果库 + triage）**已实现并在 Verilator 上验证**（S7；VCS 未验证）；`rtl_wrap`（wrapper/bind 模板 + 示例 + 接入指南）**已实现并在 Verilator 上验证**（S4；VCS 未验证）；`coverage/`（dat 解析合并 + scope + testplan 对账 + 阈值 + 报告）**已实现并在 Verilator 上验证**（S8；VCS 未实现，按后端契约报"未实现"）；`gate/`（四项门禁 + waiver + 签核报告）**已实现并在 Verilator 上验证**（S12，纯读已有产物，不依赖仿真器）；C 辅助 case（`hdl/c/` 平台层 + `uvm_lib/c/` 桥 + `flow/csrc.py` + `dv lint` C1–C6）**已实现并在 Verilator 上验证**（S5；VCS 未验证；平台层用 pthread，Windows/MSVC 不支持）；寄存器模型接入（`uvm_lib/ral/` 两个基类 + `files.f` 的 `ral` 段 + backdoor 后端契约）**已实现并在 Verilator 上验证**（S3b，§17；VCS 未验证）；参考示例 `examples/ref_subsystem/` **已实现并在 Verilator 上验证**（S10：APB3 + AXI4 双通道、并发 outstanding / 多 ID / 乱序、C 辅助 case、3 条 formal、coverage、gate 全链路；S3b 补 RAL case 后 smoke 回归 12 job、gate PASS 零 waiver）；协议 VIP（`hdl/vip/{apb,axi}` + `components.yaml` 的 `kind: vip` 登记 + `dv lint` 放行已加载组件包 + 组件 filelist 检查）**已实现并在 Verilator 上验证**（S3c，§18；VCS 未验证），示例 `examples/vip_minimal/`（一个 DUT 上 APB3 master、AXI4 master、AXI4 slave 三个 VIP 角色）**已实现并在 Verilator 上验证**（4 个 case 全 PASS、smoke 回归 6 job 全 ok）；skills/ 待 story 认领后创建。
 
 ---
 
@@ -138,23 +139,27 @@ coverage:                                                               # 可选
 - Python 库版本由 pyproject 锁定，toolchain 只记解释器版本。不含综合工具。
 - Verilator 跑 UVM 需 `verilator/uvm` fork（UVM 1800.2）；`sim = verilator` 时 **`dv sync`** 按 `simulators.verilator.uvm`（固定 commit 的 codeload tarball）拉取到 user repo `.tools/verilator-uvm/`（gitignore，不随 wheel 分发），解包后校验 `verify.file` 的 sha256，已存在且一致则跳过；编译固定 `+define+UVM_NO_DPI`。用户不可覆盖 toolchain。
 
-### 4.2 components.yaml（framework 内，已定义）
+### 4.2 components.yaml（framework 内，已实现：S3c）
 
 ```yaml
 components:
-  - name: lib.sram_model          # kind=lib：需 dv sync 拉取
+  - name: lib.sram_model          # kind=lib：需 dv sync 拉取并校验 sha256
     kind: lib
     version: "TBD"
     source: "TBD"                 # 开发者指定服务器 artifact 地址，当前无
     sha256: "TBD"
     filelist: sram_model.f
-  - name: vip.axi                  # kind=vip：随 wheel 安装，无需拉取
+  - name: vip.apb                 # kind=vip：随 wheel 安装，无需拉取、不记 sha256
     kind: vip
     version: "0.1.0"
-    source: bundled
+    filelist: hdl/vip/apb/apb.f
+  - name: vip.axi
+    kind: vip
+    version: "0.1.0"
     filelist: hdl/vip/axi/axi.f
 ```
 
+`kind: vip` 的 `filelist` 是 **package 内路径**（相对 `src/dvstack/`），`dv sync` 只校验它存在并登记进 `dv.lock`；`kind: lib` 才拉取并校验 sha256。
 DvStack 发布时随设计团队 lib release 更新 lib 条目并升 framework 版本；用户升级 framework 即得新 manifest。
 
 ### 4.3 design 仓库契约（已定义；只规定 filelist 与引用方式，不规定 design 内部目录/lint/cdc）
@@ -171,6 +176,8 @@ filelist 规则（`dv lint filelist` 检查，违反阻断 build）：
 3. `+define+`/`-define`/`+incdir+`/`-v`/`-y` 允许；与 dv config 的 define 同名不同值时 `dv build` 报错，同名同值放行
 
 design 自己的综合/lint 用什么文件集不在本契约内。
+
+组件 filelist（`kind: vip` / `kind: lib`）走同一套检查（`dv lint filelist` 违反即报错），路径基准是 **filelist 所在目录** 而不是仓库根（§18）。
 
 **② 跨仓库依赖用仓库根 `deps.yaml` 声明**（无依赖则不需要该文件）
 
@@ -216,7 +223,7 @@ ref  = "v0.4.1"                          # dv 取 filelists/<name>.dv.f
 
 `dv sync` 做三件事：
 1. `sim = verilator` 时按 toolchain 拉取 verilator/uvm 到 `.tools/verilator-uvm/` 并校验 sha256
-2. 按 `components.load` 对照 `components.yaml` 拉取 kind=lib 的组件到 `.dv/components/<name>/`，校验 sha256；kind=vip 只登记 package 内 filelist
+2. 按 `components.load` 对照 `components.yaml` 拉取 kind=lib 的组件到 `.dv/components/<name>/`，校验 sha256；kind=vip 只登记 package 内 filelist（`path` 相对 wheel 内的包目录，不拉取、不记 sha256，filelist 不存在即报错）
 3. 按 `dv.toml [design]` 及其 `deps.yaml` 递归解析设计仓库：`url`/`ref` 形式 clone + `checkout --detach` 到 `.dv/designs/<repo>/`；`path` 形式不拷贝、不记 commit；同一仓库不同 url/ref 报错
 
 解析结果写入 `dv.lock`：
@@ -265,7 +272,7 @@ hook 签名、plusarg 约定与禁止项的完整版在 `src/dvstack/hdl/uvm_lib
 | `dvstack_ral_base`（S3b） | 建模型 / adapter / `lock_model` / `set_sequencer` / auto-predict / backdoor 分支；`set_map_endianness()` 工具 | `create_model()` `create_adapter()` `get_sequencer()` `get_hdl_path_root()` `apply_mapping()` |
 | `dvstack_reg_adapter_base #(BUS_TXN)`（S3b） | `provides_responses=0`、`reg2bus`/`bus2reg` 骨架与类型检查 | `create_txn(rw)` `fill_op(txn,rw)` |
 
-三层约束：① 流程方法在基类封住（骨架类不用 `final`；模块级 `final` 块可用，`dv build` 生成的 `dvstack_exit.sv` 用它；基类 fail-loud：`build_env()` 未给 `env` 赋值则 build_phase 立即 `UVM_FATAL`），用户只实现 hook；② `dv lint`（已实现）做 6 条正则级结构检查——test 文件恰好一个类且类名 = 文件名、直接或经另一个 test 继承 `dvstack_base_test`；不覆盖 phase 方法；`run_test()` 只在 `tb/<dut>/top/<dut>_top.sv`、`$finish`/`$fatal` 禁用；不写 `$value$plusargs`/`$test$plusargs`；config_db scope 不含通配；import 的 `<name>_pkg` 既不是 `duts`、也不是框架包（`uvm`/`dvstack`）、也不在 `ral/*.sv` 里才记 WARN——ERROR 时 `dv build` 拒绝编译；③ 结果行格式固定：
+三层约束：① 流程方法在基类封住（骨架类不用 `final`；模块级 `final` 块可用，`dv build` 生成的 `dvstack_exit.sv` 用它；基类 fail-loud：`build_env()` 未给 `env` 赋值则 build_phase 立即 `UVM_FATAL`），用户只实现 hook；② `dv lint`（已实现）做 6 条正则级结构检查——test 文件恰好一个类且类名 = 文件名、直接或经另一个 test 继承 `dvstack_base_test`；不覆盖 phase 方法；`run_test()` 只在 `tb/<dut>/top/<dut>_top.sv`、`$finish`/`$fatal` 禁用；不写 `$value$plusargs`/`$test$plusargs`；config_db scope 不含通配；import 的 `<name>_pkg` 既不是 `duts`、也不是框架包（`uvm`/`dvstack`）、也不在 `ral/*.sv` 或 `dv.lock` 已加载组件目录的 `*_pkg.sv` 里才记 WARN——ERROR 时 `dv build` 拒绝编译；③ 结果行格式固定：
 
 ```
 DV_RESULT: TEST=<test_id> CONFIG=<cfg> SEED=<seed> STATUS=<PASS|FAIL>
@@ -329,11 +336,11 @@ rst_ns:   100                        # 可选 → +DV_RST_NS
 | `dv --version` | 输出 framework 版本 | 已验证（S1） |
 | `dv init [path] --dut <name>` | 由 templates/project 生成 user repo，已存在 dv.toml 则拒绝 | 已验证（S1） |
 | `dv sync` | 拉取 UVM 源码与 components，导入 design 仓库，写 dv.lock | 已验证（S6，Verilator + 本地/git design） |
-| `dv lint` | 结构检查 6 条（基类继承、phase 覆盖、plusarg 字面量、config_db 通配等）+ C 辅助 case 规则 C1–C6（§16）；`import <name>_pkg` 放行 `ral/*.sv` 的包名（§17） | 已验证（S6；C 规则 S5；RAL 放行 S3b） |
+| `dv lint` | 结构检查 6 条（基类继承、phase 覆盖、plusarg 字面量、config_db 通配等）+ C 辅助 case 规则 C1–C6（§16）；`import <name>_pkg` 放行 `ral/*.sv` 的包名（§17）与 `dv.lock` 里已加载组件目录下的 `*_pkg.sv` 词干（§18） | 已验证（S6；C 规则 S5；RAL 放行 S3b；组件放行 S3c） |
 | `dv testplan check [file]` | 校验 testplan（§12.3 规则）、孤儿 case、testlist 引用；默认 `testplan/*_testplan.yaml` | 已验证（S2） |
 | `dv testplan md [--out F] [file]` | 渲染 Markdown 视图（派生，不提交） | 已验证（S2） |
-| `dv lint filelist` | 只检查 design 仓库 `filelists/<repo>.dv.f` 契约（§4.3 三条规则） | 已验证（S6） |
-| `dv build [--dut --config] [--cov]` | lint → 生成 `build/<dut>/<cfg>/files.f` → 编译（增量）；`--cov` 编 coverage 变体 `build/<dut>/<cfg>/cov/`；存在 `c_cases/<dut>/` 时生成 C 控制源并把 C 源挂到编译命令行（§16）；存在 `ral/` 时在 design 之后插入 `# ral` 段，后端不支持 HDL backdoor 时追加 `+define+DVSTACK_NO_HDL_BACKDOOR`（§17） | 已验证（S6，Verilator；VCS 未验证；`--cov` S8；C 挂接 S5；RAL S3b） |
+| `dv lint filelist` | 检查 design 仓库 `filelists/<repo>.dv.f` 契约（§4.3 三条规则）与 `dv.lock` 里组件的 filelist（同一套规则，基准是 filelist 所在目录，§18） | 已验证（S6；组件 S3c） |
+| `dv build [--dut --config] [--cov]` | lint → 生成 `build/<dut>/<cfg>/files.f` → 编译（增量）；`--cov` 编 coverage 变体 `build/<dut>/<cfg>/cov/`；`dv.lock` 里的组件在 uvm_lib 之后、design 之前生成 `# component <filelist 名>` 段（§18）；存在 `c_cases/<dut>/` 时生成 C 控制源并把 C 源挂到编译命令行（§16）；存在 `ral/` 时在 design 之后插入 `# ral` 段，后端不支持 HDL backdoor 时追加 `+define+DVSTACK_NO_HDL_BACKDOOR`（§17） | 已验证（S6，Verilator；VCS 未验证；`--cov` S8；C 挂接 S5；RAL S3b；组件 S3c） |
 | `dv run -t <test> [--config --seed --wave --timeout --build-only --cov]` | 未编译先 build，跑单 test，解析 `DV_RESULT` 决定退出码；`--cov` 在 run 目录写 `coverage.dat` | 已验证（S6，Verilator；`--cov` S8） |
 | `dv wave [--dut --config -t --seed]` | 打开最近一次 run 的波形（verilator→surfer；vcs→verdi） | 已实现（S6；viewer 未在 CI 验证） |
 | `dv wave --run-dir <dir>` | 打开指定 run 目录的波形（回归报告里的复现命令） | 已验证（S7，Verilator + surfer） |
@@ -384,6 +391,7 @@ flow 产物（S6 as-built）：`build/<dut>/<cfg>/{files.f,build.log,obj_dir/,.b
 | 2026-12-10 | S5 | §2/§3/§6/§9 更新并新增 §16：新增 `src/dvstack/hdl/c/{dvstack_c_plat.h,dvstack_c_plat.c}`（pthread 平台层 + `DVSTACK_C_API`）、`uvm_lib/c/{dvstack_c_ctrl_base.sv,dvstack_c_bridge_base.sv}`、`flow/csrc.py`、`lint_c_cases()`（C1–C6 + 反向规则）与 backend C 契约（`c_supported`/`require_c`/`c_build_args`）；`dvstack_metrics` 加 `c_status`，`dvstack_base_test` 把 C 状态折进 PASS/FAIL 且 `result.yaml` 加 `c_status:`；`flow/run.py` 加独立的 c case 状态检查；`dv build` 生成 ctrl pkg/bind + dispatch、C 源走命令行并进 stamp；`dv init` 渲染 `c_cases/<dut>/README.md`，`c_test.sv.tmpl` 改真骨架；`examples/minimal` 加 golden + 自检查 C case（新 testpoint `TP-demo-01.05`）并重跑 regress/coverage/gate；新增 `docs/c_case_guide.md` |
 | 2026-12-10 | S10 | §2/§9 更新并新增参考示例 `examples/ref_subsystem/`（APB3 配置通道 + AXI4 数据通道；11 个 case：dir / rand / c / formal，含一条负向；并发 case 覆盖 outstanding、多 ID、跨 ID 乱序；C golden 覆盖配置寄存器语义）与 `docs/reuse_guide.md`（换 DUT 的改动文件清单、双通道搭法、并发总线的 driver/monitor/scoreboard 做法、VIP 替换点）；框架侧唯一改动是新增后端契约 `Backend.seed_args()`（Verilator `+verilator+seed+`、VCS `+ntb_random_seed=`，`flow/run.py` 的 `simulate()` 追加）并补两条单测；as-built：smoke 回归 11 job 全 ok、coverage gaps 0 / unregistered 0、formal 3 case 全 ok（含 `expect: cex`）、`dv gate` PASS 零 waiver |
 | 2026-12-11 | S3b | §2/§3/§6/§9 更新并新增 §17：dv 只读入外部工具生成的 uvm_reg 模型（不编译 SystemRDL、不进 toolchain）；`flow/filelist.py` 在 design 之后插入 `ral/*.sv` 段；`uvm_lib/ral/{dvstack_ral_base.sv,dvstack_reg_adapter_base.sv}`（装配流程 + `provides_responses=0` 适配器骨架 + `set_map_endianness()`）；后端契约 `hdl_backdoor_supported`（Verilator false → `+define+DVSTACK_NO_HDL_BACKDOOR`，backdoor 组件 connect_phase fatal）；`dv lint` 放行 `ral/*.sv` 的包名；`examples/ref_subsystem` 补 `ral/`、APB driver 响应写回、`refsub_ral` 与 `TP-refsub-05.01`（P0）；新增 `docs/ral_guide.md`；as-built：smoke 回归 12 job 全 ok、coverage PASS、formal 3/3 ok、`dv gate` PASS 零 waiver、单测 258 个全绿、backdoor 守卫负向验证为 fatal |
+| 2026-12-11 | S3c | §1/§2/§4.2/§4.3/§5.2/§6/§9/§17.4 更新并新增 §18：框架自带 `hdl/vip/apb`（APB3 master）与 `hdl/vip/axi`（AXI4 master 发激励 + slave 内存模型），只依赖 `uvm_pkg`；`components.yaml` 登记 `vip.apb`/`vip.axi`（`kind: vip`，filelist 为 package 内路径），`dv sync` 只登记不拉取、不记 sha256，`dv build` 在 uvm_lib 之后、design 之前生成 `# component <filelist 名>` 段；`dv lint` 放行 `dv.lock` 已加载组件目录下的 `*_pkg.sv`，`dv lint filelist` 增加组件 filelist 检查；新增自包含示例 `examples/vip_minimal`（4 个 case、smoke 回归 6 job）与 `docs/vip_guide.md`；as-built：示例 `dv lint` / `dv lint filelist` / `dv testplan check` 全 OK、4 个 case 全 PASS、`dv regress` 6/6 ok、单测 270 个全绿、ref_subsystem 未受影响 |
 
 ---
 
@@ -721,8 +729,56 @@ Verilator 5.050 不支持在 `export "DPI-C" task` 里消耗仿真时间（`%Err
 
 ### 17.4 lint
 
-`import <name>_pkg::*;` 放行 `dv.toml` 的 duts、框架包（`uvm`/`dvstack`）与 `ral/*.sv` 的文件名词干，其余记 WARN。不新增 lint 规则。
+`import <name>_pkg::*;` 放行 `dv.toml` 的 duts、框架包（`uvm`/`dvstack`）、`ral/*.sv` 的文件名词干与 `dv.lock` 里已加载组件目录下的 `*_pkg.sv` 词干（§18），其余记 WARN。不新增 lint 规则。
 
 ### 17.5 边界
 
 不编译 `.rdl` / IP-XACT；不做寄存器模型与 design 的自动一致性检查；不做 backdoor 在 Verilator 上的替代实现；不规定生成器与包名。手册 `docs/ral_guide.md`；例子在 `examples/ref_subsystem`（`ral/refsub_ral_pkg.sv` + `TP-refsub-05.01`）。
+
+---
+
+## 18. 协议 VIP 接入（已实现：S3c）
+
+框架随 wheel 提供两个最小 VIP，用户按需加载；VIP **只依赖 `uvm_pkg`**（不 import `dvstack_pkg`），接入一律靠 tb 侧的 `dvstack_vip_adapter`。
+
+### 18.1 真源与目录
+
+```
+src/dvstack/hdl/vip/
+├── apb/    dvstack_vip_apb_if.sv  dvstack_vip_apb_pkg.sv  apb.f  README.md
+└── axi/    dvstack_vip_axi_if.sv  dvstack_vip_axi_pkg.sv  axi.f  README.md
+```
+
+`components.yaml` 登记为 `kind: vip`（§4.2），`filelist` 是 package 内路径；`dv.toml [components].load` 写组件名，
+`dv sync` 校验 filelist 存在并写进 `dv.lock`（`kind`/`version`/`path` 相对包目录/`filelist`，**不拉取、不记 sha256**），
+`dv build` 在 uvm_lib 之后、design 之前生成 `# component <filelist 名>` 段（相对路径按 filelist 所在目录改写为绝对路径）。
+未加载的组件不进 filelist。
+
+### 18.2 两个 VIP
+
+| 组件 | 内容 | 响应约定 |
+|---|---|---|
+| `vip.apb` | `apb_txn`（`write`/`addr`/`wdata`/`rdata`/`slverr`）、`apb_sequencer`、`apb_driver`、`apb_monitor`、`apb_agent`（`vif` + `active`，passive 只建 monitor） | driver 在 access 握手那一拍把 `prdata`/`pslverr` 写回同一个 item，可直接配 `dvstack_reg_adapter_base #(apb_txn)`；monitor 在 `psel && penable && pready` 发一笔到 `ap` |
+| `vip.axi` | `axi_txn`（`is_write`/`id`/`addr`/`len`/`size`/`burst`/`data[]`/`strb[]`/`resp`/`rresp[]`/`completed` + `alloc_beats()`/`wait_done()`）、`axi_master_driver`、`axi_slave_responder`、`axi_master_agent`、`axi_slave_agent`、`axi_single_seq` | master：请求发出后**立即 `item_done()`**，响应异步填回 item 并置 `completed`，`max_outstanding` 控制并发，完成时 `ap` 发布；slave：内存模型（`mem_base`/`mem_size`/`resp_latency` + backdoor `write_word`/`read_word`/`fill`），按接受顺序回响应，越界与 `WRAP` 回 `SLVERR` 且不改内存，完成时 `ap` 发布 |
+
+### 18.3 机制约束
+
+| 事项 | 约定 |
+|---|---|
+| 位宽 | 固定：APB 地址/数据 32 位；AXI4 ID 4 位、地址 32 位、数据 32 位。interface 不带 parameter，改位宽 = 改 VIP 源码 |
+| 信号面 | AXI4 只有 id/addr/len/size/burst/valid/ready、wdata/wstrb/wlast、rdata/rresp/rlast、bresp；不含 prot/cache/qos/region/lock/user |
+| 观测 | 不做独立 passive monitor；master driver 与 slave responder 各带 `ap`，在事务完成时发布。`active = 0` 时 agent 不建任何子组件，SoC 级被动监视在 tb 侧用 `dvstack_monitor_base` |
+| 响应顺序 | slave 按接受顺序回响应（每 ID 天然保序），不做跨 ID 乱序；master 的 B/R 按 ID 配对 |
+| 接入 | `vip.ap → adapter.analysis_export`、`adapter.ap → sb.act_imp`；连接必须写在 `connect_extra()`（`drv`/`rsp` 在 agent 自己的 `build_phase` 才创建） |
+| 期望通路 | 序列先写 `sb.exp_imp` 再起 item 序列；`dvstack_scoreboard_base` 是 in-order FIFO，多笔在途时只把同方向的相邻事务合成一批，否则完成顺序与期望顺序不一致 |
+
+### 18.4 lint
+
+- `import <name>_pkg::*;` 额外放行 `dv.lock` 里已加载组件目录下的 `*_pkg.sv` 词干（vip 用包目录作 base）；未加载的组件包仍记 WARN。
+- `dv lint filelist` 增加组件 filelist 检查：复用 design filelist 的规则（禁绝对路径与 `..`、路径必须存在、只允许 `+define+`/`-define`/`+incdir+`/`-v`/`-y`），基准是 filelist 所在目录，错误前缀 `component <name>:`。
+
+### 18.5 边界
+
+不引入三方 VIP；不做 AXI4 passive monitor / 协议检查器 / 跨 ID 乱序响应 / sequence 库；不做组件 `depends` 与 lock 版本陈旧检查；不改 `dvstack_vip_adapter`。
+手册 `docs/vip_guide.md`；例子在 `examples/vip_minimal`（dut `vipdemo`：APB3 master → 寄存器、AXI4 master → 从口 RAM、AXI4 slave → 主口 copy engine）。
+

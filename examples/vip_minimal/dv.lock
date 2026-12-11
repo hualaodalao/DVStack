@@ -1,0 +1,22 @@
+[uvm]
+url = "https://codeload.github.com/verilator/uvm/tar.gz/656f20d087370a7c742e00188d20bbf30fa95339"
+path = ".tools/verilator-uvm"
+
+[[component]]
+name = "vip.apb"
+kind = "vip"
+version = "0.1.0"
+path = "hdl/vip/apb"
+filelist = "apb.f"
+
+[[component]]
+name = "vip.axi"
+kind = "vip"
+version = "0.1.0"
+path = "hdl/vip/axi"
+filelist = "axi.f"
+
+[[design]]
+name = "vipdemo"
+local = true
+path = "design"

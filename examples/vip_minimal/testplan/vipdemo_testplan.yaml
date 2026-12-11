@@ -1,0 +1,49 @@
+# testplan —— vipdemo。唯一真源；`dv testplan check` 校验，`dv testplan md` 渲染。
+# schema 见 framework_spec.md §12。
+dut: vipdemo
+version: 0.1
+features:
+  - id: F1
+    name: APB3 配置通道
+    desc: vip.apb 的 master agent 驱动零等待 APB3 从口
+    testpoints:
+      - id: TP-vipdemo-01.01
+        desc: 寄存器读写；只读 / 未映射 / 未对齐访问回 PSLVERR
+        priority: P0
+        method: [dir]
+        cases: [vipdemo_tp01_01_dir_01]
+        coverage: []
+        configs: all
+        status: passing
+  - id: F2
+    name: AXI4 从口 RAM
+    desc: vip.axi 的 master agent 驱动 DUT 的 AXI4 从口与内部 RAM
+    testpoints:
+      - id: TP-vipdemo-02.01
+        desc: 多 ID 多笔在途、突发、部分 strobe、越界 SLVERR
+        priority: P0
+        method: [dir]
+        cases: [vipdemo_tp02_01_dir_01]
+        coverage: []
+        configs: all
+        status: passing
+  - id: F3
+    name: AXI4 主口 copy engine
+    desc: vip.axi 的 slave agent 当外部内存，copy engine 搬数据
+    testpoints:
+      - id: TP-vipdemo-03.01
+        desc: 8 个字定向搬运，读出与写回的每一拍都按预置图样比对
+        priority: P0
+        method: [dir]
+        cases: [vipdemo_tp03_01_dir_01]
+        coverage: []
+        configs: all
+        status: passing
+      - id: TP-vipdemo-03.02
+        desc: 随机字数、随机源/目的地址与随机数据图样
+        priority: P1
+        method: [rand]
+        cases: [vipdemo_tp03_02_rand_01]
+        coverage: []
+        configs: all
+        status: passing

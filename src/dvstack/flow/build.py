@@ -74,7 +74,8 @@ def build(root: Path, project: dict, dut: str, config: str, strict: bool = False
 
     errs, warns = lint_structure(root, dut, project["project"].get("duts", []))
     c_errs, c_warns = lint_c_cases(root, dut)
-    fl_errs, design_defines = lint_filelists(root, lock.get("design", []) or [])
+    fl_errs, design_defines = lint_filelists(root, lock.get("design", []) or [],
+                                             lock.get("component", []) or [])
     errs += c_errs + fl_errs + define_conflicts(tb_cfg["defines"], design_defines)
     warns += c_warns
     for w in warns:

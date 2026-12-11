@@ -90,6 +90,20 @@ endclass
         self.assertEqual(errors, [])
         self.assertEqual(warnings, [])
 
+    def test_registered_component_pkg_import_allowed(self):
+        (self.root / "dv.lock").write_text(
+            '[[component]]\nname = "vip.apb"\nkind = "vip"\nversion = "0.1.0"\n'
+            'path = "hdl/vip/apb"\nfilelist = "apb.f"\n')
+        self.case.write_text("import dvstack_vip_apb_pkg::*;\n" + self.case.read_text())
+        errors, warnings = self.lint()
+        self.assertEqual(errors, [])
+        self.assertEqual(warnings, [])
+
+    def test_unloaded_component_pkg_import_warns(self):
+        self.case.write_text("import dvstack_vip_apb_pkg::*;\n" + self.case.read_text())
+        _, warnings = self.lint()
+        self.assertTrue(any("dvstack_vip_apb_pkg" in w for w in warnings), warnings)
+
 
 class LintFormalTest(unittest.TestCase):
     def setUp(self):
@@ -161,6 +175,40 @@ class LintFilelistTest(unittest.TestCase):
         errors, defines = lint_filelists(self.base.parent, [{"name": "x", "path": self.base.name}])
         self.assertEqual(errors, [])
         self.assertEqual(defines, {"x": {"WIDTH": "32"}})
+
+    def component_errors(self, text):
+        d = self.base / "comp"
+        d.mkdir(exist_ok=True)
+        (d / "a.sv").write_text("module a; endmodule\n")
+        (d / "x.f").write_text(text)
+        errors, _ = lint_filelists(self.base, [], [{"name": "lib.x", "kind": "lib",
+                                                   "path": "comp", "filelist": "x.f"}])
+        return errors
+
+    def test_component_filelist_ok(self):
+        self.assertEqual(self.component_errors("a.sv\n"), [])
+
+    def test_component_rejects_absolute_and_parent(self):
+        errors = self.component_errors("/abs/a.sv\n../x.sv\n")
+        self.assertEqual(len(errors), 2, errors)
+
+    def test_component_rejects_unknown_option(self):
+        errors = self.component_errors("-f other.f\n")
+        self.assertTrue(any("option not allowed" in e for e in errors), errors)
+
+    def test_component_rejects_missing_path(self):
+        errors = self.component_errors("missing.sv\n")
+        self.assertTrue(any("path not found" in e for e in errors), errors)
+
+    def test_component_filelist_not_found(self):
+        errors, _ = lint_filelists(self.base, [], [{"name": "lib.ghost", "kind": "lib",
+                                                    "path": "comp", "filelist": "ghost.f"}])
+        self.assertTrue(any("not found" in e for e in errors), errors)
+
+    def test_vip_component_filelist_resolves_in_package(self):
+        errors, _ = lint_filelists(self.base, [], [{"name": "vip.apb", "kind": "vip",
+                                                    "path": "hdl/vip/apb", "filelist": "apb.f"}])
+        self.assertEqual(errors, [])
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@ from .flow.backends import get_backend
 from .flow.build import build
 from .flow.config import (find_repo_root, load_project, resolve_config, resolve_designs,
                           resolve_dut)
-from .flow.lint import lint_c_cases, lint_filelists, lint_structure
+from .flow.lint import lint_c_cases, lint_filelists, lint_structure, lock_components
 from .flow.run import open_wave, run as run_test, wave_path
 from .flow.sync import sync
 from .flow.toolchain import load_toolchain
@@ -75,7 +75,7 @@ def _cmd_sync(args):
 def _cmd_lint(args):
     root, project = _repo()
     if args.target == "filelist":
-        errors, _ = lint_filelists(root, resolve_designs(root, project))
+        errors, _ = lint_filelists(root, resolve_designs(root, project), lock_components(root))
         for e in errors:
             print(f"ERROR {e}")
         print("lint filelist: FAIL" if errors else "lint filelist: OK")

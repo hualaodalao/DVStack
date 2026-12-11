@@ -2,6 +2,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from dvstack.flow import FlowError
 from dvstack.flow.config import load_lock, load_project
@@ -87,6 +88,37 @@ class SyncTest(unittest.TestCase):
             (self.root / "dv.toml").read_text().replace("load = []", 'load = ["vip.nope"]'))
         with self.assertRaises(FlowError):
             sync(self.root, load_project(self.root))
+
+    def write_toml_with_load(self, load: str):
+        make_design_repo(self.root / "design", "demo")
+        (self.root / "dv.toml").write_text(
+            '[project]\nname = "demo_dv"\nduts = ["demo"]\nsim = "vcs"\n'
+            f'\n[components]\nload = [{load}]\n'
+            '\n[[design]]\nname = "demo"\npath = "design"\n')
+
+    def test_vip_component_in_lock(self):
+        self.write_toml_with_load('"vip.apb", "vip.axi"')
+        sync(self.root, load_project(self.root))
+        comps = load_lock(self.root)["component"]
+        self.assertEqual([c["name"] for c in comps], ["vip.apb", "vip.axi"])
+        self.assertEqual(comps[0]["kind"], "vip")
+        self.assertEqual(comps[0]["version"], "0.1.0")
+        self.assertEqual(comps[0]["path"], "hdl/vip/apb")
+        self.assertEqual(comps[0]["filelist"], "apb.f")
+        self.assertEqual(comps[1]["path"], "hdl/vip/axi")
+        self.assertEqual(comps[1]["filelist"], "axi.f")
+        for c in comps:
+            self.assertNotIn("sha256", c)
+        self.assertFalse((self.root / ".dv" / "components").exists())
+
+    def test_vip_filelist_missing_in_package(self):
+        self.write_toml_with_load('"vip.ghost"')
+        ghost = {"vip.ghost": {"kind": "vip", "version": "0.1.0",
+                               "filelist": "hdl/vip/ghost/ghost.f"}}
+        with mock.patch("dvstack.flow.sync.load_components", return_value=ghost):
+            with self.assertRaises(FlowError) as ctx:
+                sync(self.root, load_project(self.root))
+        self.assertIn("filelist not found in package", str(ctx.exception))
 
 
 if __name__ == "__main__":

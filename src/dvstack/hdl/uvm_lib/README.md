@@ -91,9 +91,10 @@ report_phase         STATUS = (UVM_ERROR+FATAL == 0 && dvstack_metrics::mismatch
 
 ## 接入三方 VIP
 
-- 三方 VIP 放 `hdl/vip/<name>/` 或任意路径，`components.yaml` 登记 `kind: vip` + `filelist`，用户 `dv.toml [components].load` 加载（导入与加载流程由独立 story 实现）。
-- env 的 `create_components()` 直接例化三方 agent，其 cfg 用显式句柄赋值；active/passive 由三方 cfg 字段决定。
-- 三方 tx 类型与 scoreboard 的 `T` 不同时，用 `dvstack_vip_adapter #(VIP_TXN, DV_TXN)`：实现 `convert()`，把 `vip_mon.ap` 接到 adapter，`adapter.ap` 接到 `sb.act_imp`。
+- 框架自带两个 VIP：`vip.apb`（APB3 master）与 `vip.axi`（AXI4 master 发激励 + slave 内存模型），在 `hdl/vip/{apb,axi}/`，只依赖 `uvm_pkg`。`components.yaml` 登记 `kind: vip` + package 内 `filelist`，用户 `dv.toml [components].load` 加载，`dv sync` 登记进 `dv.lock`（不拉取、不记 sha256），`dv build` 在 uvm_lib 之后、design 之前生成 `# component <filelist 名>` 段。字段与限制见 `docs/vip_guide.md`。
+- 自带之外的 VIP 放任意路径，同样按 `kind: vip`（随包）或 `kind: lib`（`dv sync` 拉取并校验 sha256）登记。
+- env 的 `create_components()` 直接例化 VIP agent，其 vif/cfg 用显式句柄赋值；active/passive 由 agent 自己的 `active` 字段决定（`0` 时只建 monitor，AXI agent 则不建任何子组件）。
+- 三方 tx 类型与 scoreboard 的 `T` 不同时，用 `dvstack_vip_adapter #(VIP_TXN, DV_TXN)`：实现 `convert()`，把 `vip.ap` 接到 `adapter.analysis_export`，`adapter.ap` 接到 `sb.act_imp`；**连接写在 `connect_extra()`**（driver/responder 在 agent 自己的 `build_phase` 才创建）。
 
 ## 接入寄存器模型（`ral/`）
 

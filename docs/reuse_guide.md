@@ -62,15 +62,17 @@ refsub 的 AXI4 从口允许多个事务同时在途、跨 ID 乱序完成。四
 
 **并发 case 的安全流量**（`refsub_conc_vseq`）：分阶段"写满 → 并发读空 → 补写 → 并发读回"；并发阶段只用合法参数、写入量 ≤ `DEPTH`、读 beat 总量 ≤ 已完成写入量、不在 flush 期间发事务。满 / 空 / 错误 / flush 的精确期望只在串行定向 case 里做。
 
-## 4. 自写 agent 换成 VIP（S3c）的替换点
+## 4. 自写 agent 换成 VIP 的替换点
 
-替换边界在 agent 内部，env 往上不动：
+框架自带 `vip.apb`（APB3 master）与 `vip.axi`（AXI4 master 发激励 + slave 内存模型），加载与字段见 `docs/vip_guide.md`；参考实现 `examples/vip_minimal/`。替换边界在 agent 内部，env 往上不动：
 
-- **要换的**：`tb/<dut>/env/<dut>_pkg.sv` 里的 `<dut>_<ch>_agent`（driver / monitor / sequencer）、对应的 item 与 item 序列；`dv.toml` 的 `[components] load` 与该组件的 filelist。
-- **要改的**：`create_components()` 里那几行 `create` 与 vif 赋值（换成 VIP 的接口）、`connect_extra()` 里的 analysis port 连接、monitor 侧 VIP item → scoreboard item 的字段映射。
-- **不动的**：scoreboard / coverage / env 结构 / test 的 `build_env()` / testplan / 虚拟序列的编排（只换 sequence 类型）。
+- **要换的**：`tb/<dut>/env/<dut>_pkg.sv` 里的 `<dut>_<ch>_agent`（driver / monitor / sequencer）、对应的 item 与 item 序列；`dv.toml` 的 `[components] load`（`dv sync` 登记进 `dv.lock`）。
+- **要改的**：`create_components()` 里那几行 `create` 与 vif 赋值（换成 VIP 的 interface 与 agent）；`connect_extra()` 里的 analysis port 连接（`vip.ap → dvstack_vip_adapter.analysis_export → sb.act_imp`，连接只能放这里，因为 `drv`/`rsp` 在 agent 自己的 `build_phase` 才创建）；VIP item → scoreboard item 的字段映射（adapter 的 `convert()`）。
+- **不动的**：scoreboard / coverage / env 结构 / test 的 `build_env()` / testplan / 虚拟序列的编排（只换 sequence 类型；期望仍由序列写 `sb.exp_imp`）。
 
-前提是 VIP 的 filelist 能进 `files.f`（`dv sync` 拉组件 + `dv lint filelist` 三条规则），且 VIP 不要求 `+incdir+` 以外的编译选项；`dv build` 对未知 filelist 选项直接报错。
+前提是组件 filelist 能进 `files.f`：`dv sync` 登记组件、`dv lint filelist` 通过（组件 filelist 与 design filelist 同一套规则：禁绝对路径与 `..`、路径必须存在、只允许 `+define+`/`-define`/`+incdir+`/`-v`/`-y`，基准是 filelist 所在目录）；`dv build` 对未知 filelist 选项直接报错。`dv lint` 放行已加载组件目录下的 `*_pkg.sv`，未加载的包名仍然 WARN。
+
+注意 VIP 的响应约定与自写 agent 不同：APB driver 把 `rdata`/`slverr` 写回 item；AXI master driver 请求发出后立即 `item_done()`、响应异步填回并置 `completed`，序列用 `wait_done()` 等；AXI slave 是内存模型，越界与 `WRAP` 回 `SLVERR`。
 
 ---
 
