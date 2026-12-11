@@ -81,6 +81,15 @@ endclass
         _, warnings = self.lint()
         self.assertTrue(any("other_pkg" in w for w in warnings), warnings)
 
+    def test_ral_pkg_import_allowed(self):
+        ral = self.root / "ral"
+        ral.mkdir()
+        (ral / "demo_ral_pkg.sv").write_text("package demo_ral_pkg; endpackage\n")
+        self.case.write_text("import demo_ral_pkg::*;\n" + self.case.read_text())
+        errors, warnings = self.lint()
+        self.assertEqual(errors, [])
+        self.assertEqual(warnings, [])
+
 
 class LintFormalTest(unittest.TestCase):
     def setUp(self):

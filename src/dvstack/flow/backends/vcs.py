@@ -10,6 +10,7 @@ class VcsBackend(Backend):
     name = "vcs"
     wave_tool = "verdi"
     c_supported = True
+    hdl_backdoor_supported = True
 
     def uvm_lines(self, root: Path, lock: dict) -> list[str]:
         # -ntb_opts uvm-1.2 自带 uvm_pkg，无需在 files.f 里列。

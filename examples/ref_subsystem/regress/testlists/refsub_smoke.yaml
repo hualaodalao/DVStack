@@ -19,3 +19,5 @@ tests:
     seeds: 3
   - test: refsub_tp03_01_c_01
     tp: TP-refsub-03.01
+  - test: refsub_tp05_01_dir_01
+    tp: TP-refsub-05.01

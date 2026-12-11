@@ -83,7 +83,7 @@ testplan → testcase → testbench → regression → coverage → formal → r
 | S1 | 仓库骨架与目录/命名规范 | — | 1 |
 | S2 | 方法学总纲与 testplan/testcase 模板 | S1 | 2,9 |
 | S3 | UVM 强约束骨架（hdl/uvm_lib）✅ | S1 | 3 |
-| S3b | RAL（SystemRDL → uvm_reg） | S3,S6 | 3 |
+| S3b | 寄存器模型（外部生成的 uvm_reg 接入）✅ | S3,S6 | 3 |
 | S3c | 协议 VIP 导入与加载 | S1,S6 | 3 |
 | S4 | RTL 导入契约与 wrapper 模板 ✅ | S1 | 1,3 |
 | S5 | C/SystemC 辅助 case 集成 ✅ | S3 | 4 |
@@ -170,12 +170,20 @@ flowchart TD
 - **技术要点**：Verilator 固定 `+define+UVM_NO_DPI`（DPI 路径只在 VCS 验证）；不用 `final`（Verilator 不支持），hook 封闭靠 fail-loud + `dv lint`（S6）；功能覆盖率只在 VCS 采集；cfg/vif 显式句柄传递，config_db 只做 top→test 的 vif 分发。
 - **依赖**：S1。计划：`.agent/plan-s3-uvm-skeleton.md`；spike：`.agent/spike-verilator-uvm.md`。
 
-### S3b RAL（SystemRDL → uvm_reg）
-- **目标**：寄存器模型只支持 SystemRDL 输入，生成 uvm_reg 模型并接入骨架。
-- **任务**：① SystemRDL 编译器（rdlgen/peakrdl）进 toolchain；② `<dut>.rdl` 位置与生成产物目录约定；③ `dvstack_ral_base`（build_phase 建模型、adapter、连接，hook 只留 mapping）；④ `dv build` 生成步骤与 frontdoor/backdoor 开关；⑤ 示例 DUT 补一组寄存器。
-- **验收边界**：一个 `.rdl` 经 `dv build` 生成模型，示例里 `ral.write/read` 与 scoreboard 比对通过。
-- **技术要点**：只接受 SystemRDL，不接 IP-XACT 等其它格式；backdoor 仅 VCS。
+### S3b 寄存器模型（外部生成的 uvm_reg 接入）✅ 已完成
+- **目标**：把外部工具生成好的 uvm_reg 模型接进骨架，case 直接用模型读写寄存器。
+- **任务**：① 模型来源与目录约定；② `dvstack_ral_base`（建模型 / adapter / 连接，hook 只留 mapping）；③ frontdoor 响应通路与 backdoor 开关；④ 示例 DUT 补寄存器模型与 case。
+- **验收边界**：示例里 `ral.write/read` 与 scoreboard 比对通过。
+- **技术要点**：backdoor 仅 VCS；frontdoor 走总线 agent 的 sequencer。
 - **依赖**：S3, S6。
+- **as-built**：范围按用户确认收窄——**dv 不编译寄存器描述**（`.rdl` 留仓库只作文档、不进 toolchain），只读入外部工具生成的 `uvm_reg` 包，
+  因此不限定生成器（peakrdl-uvm / IP-XACT 导出都行）。落地：`flow/filelist.py` 在 design 之后插入 `ral/*.sv` 段（按文件名排序，无目录则 files.f 不变）；
+  `uvm_lib/ral/dvstack_ral_base.sv`（build/connect 装配固化 + `set_map_endianness()` 工具）与 `dvstack_reg_adapter_base.sv`（`provides_responses=0`，用户只写 `create_txn`/`fill_op`）；
+  后端契约 `hdl_backdoor_supported`（Verilator false → `+define+DVSTACK_NO_HDL_BACKDOOR`，`backdoor=1` 在 connect_phase fatal）；
+  `dv lint` 放行 `ral/*.sv` 的包名。三个运行期要点：driver 必须把响应写回 `req`；不能 `disable_auto_item_recording()`（frontdoor 会挂死）；
+  peakrdl-uvm 生成的 `UVM_NO_ENDIAN` map 在 1800.2 下必须补字节序，否则寄存器全塌到同一地址。
+  结果：`examples/ref_subsystem` 的 `TP-refsub-05.01`（P0）PASS、smoke 回归 12 job 全 ok、coverage PASS、formal 3/3 ok、`dv gate` PASS 零 waiver、
+  单测 258 个全绿、backdoor 守卫负向验证为 fatal。手册 `docs/ral_guide.md`；计划 `.agent/plan-s3b-ral.md`（as-built）。
 
 ### S3c 协议 VIP 导入与加载
 - **目标**：三方 VIP（AXI/APB/UHCI 等）可按组件登记、按需加载，经 `dvstack_vip_adapter` 接入骨架。
@@ -298,7 +306,7 @@ flowchart TD
     {"id":"S1","title":"framework 骨架、user repo 脚手架与版本注册表","covers":[1],"tasks":["git init + 目录骨架，所有随包内容放 src/dvstack/，pyproject package data 含 hdl/templates/yaml","dv --version / dv init（按 layout.yaml 生成 tb/tests/c_cases/testplan/regress 目录并渲染 dv.toml/Makefile/.gitignore/CONTEXT.md）","toolchain.yaml（仿真器/波形/Python/可选 formal）与 components.yaml（lib 需拉取、vip 随包）","templates/project 脚手架 + templates/design 契约骨架（filelists/<repo>.dv.f + deps.yaml）","docs/framework_spec.md（已定义/已实现/已验证三档）与 .agent/CONTEXT.md"],"executionFit":"fits-one-run","demoBoundary":"干净 venv 装 wheel 后 dv --version 与 dv init 正常；单测通过","scopeNotes":"纯骨架+规范，无运行逻辑。","blockedBy":[],"techGuidance":"两层模型：framework 不含 DUT/RTL，user repo 零拷贝 framework；design 以 filelists/<repo>.dv.f 契约导入；不设全局缓存；bootstrap 用 Verilator 5.050。"},
     {"id":"S2","title":"方法学总纲与 testplan/testcase 规范","covers":[2,9],"tasks":["docs/methodology.md（验证层级、两级复用、分层混合、追溯链、回归 tier、签核门禁概览）","testplan YAML schema（feature→testpoint，priority/method/cases/coverage/configs/status）+ 模板 + dv testplan check / dv testplan md","docs/testcase_guide.md + dir/rand/c/formal case 骨架","docs/review_checklist.md（testplan/env/code 三类）"],"executionFit":"fits-one-run","demoBoundary":"dv init 后 dv testplan check 通过；七类错误各被抓到；dv testplan md 渲染含统计","scopeNotes":"YAML 为真源，Markdown 为派生视图。","blockedBy":["S1"],"techGuidance":"covergroup 命名 cg_<dut>_tp<nn>_<mm> 供 S8 对账；testlist 带 tp 回指；checklist 供 S12 复用。"},
     {"id":"S3","title":"UVM 强约束骨架（hdl/uvm_lib）","covers":[3],"tasks":["spike：Verilator 5.050 + verilator/uvm 跑通 factory/config_db/sequence/analysis/randomize","dvstack_pkg（plusargs 工具、metrics 静态类）+ dvstack_cfg_base","base_test/base_env/base_sequence/virtual_sequencer：流程固化 + hook","参数化 agent 基类（driver/monitor/sequencer，active/passive）","scoreboard/coverage 基类、vip_adapter、clk_rst_if","examples/minimal 最小示例 + dv init tb 脚手架","README（复用边界、hook 签名、禁止项、Verilator 限制）与 spec §6 as-built"],"executionFit":"fits-one-run","demoBoundary":"examples/minimal 在 Verilator 输出 DV_RESULT PASS（directed+random），注错 FAIL 退出码非 0；dv init 产物可编译可运行","scopeNotes":"只做骨架与接入接口；RAL 拆到 S3b，协议 VIP 导入拆到 S3c。","blockedBy":["S1"],"techGuidance":"Verilator 固定 UVM_NO_DPI；不用 final（不支持），封闭靠 fail-loud + dv lint；功能覆盖率仅 VCS；cfg/vif 显式句柄，config_db 只做 top→test vif 分发。"},
-    {"id":"S3b","title":"RAL（SystemRDL → uvm_reg）","covers":[3],"tasks":["SystemRDL 编译器进 toolchain","<dut>.rdl 位置与生成产物目录约定","dvstack_ral_base（建模型/adapter/连接，hook 只留 mapping）","dv build 生成步骤与 frontdoor/backdoor 开关","示例 DUT 补寄存器"],"executionFit":"fits-one-run","demoBoundary":"一个 .rdl 经 dv build 生成模型，示例 ral.write/read 与 scoreboard 比对通过","scopeNotes":"只接受 SystemRDL，不接 IP-XACT 等其它格式。","blockedBy":["S3","S6"],"techGuidance":"backdoor 仅 VCS；frontdoor 经 agent 序列走骨架 vseqr。"},
+    {"id":"S3b","title":"寄存器模型（外部生成的 uvm_reg 接入）","covers":[3],"tasks":["模型来源与目录约定（dv 只读入 ral/*.sv，不编译 .rdl）","dvstack_ral_base（建模型/adapter/连接，hook 只留 mapping）+ dvstack_reg_adapter_base","frontdoor 响应通路与 backdoor 后端开关","示例 DUT 补寄存器模型与 case"],"executionFit":"fits-one-run","demoBoundary":"示例里 ral.write/read 与 scoreboard 比对通过","scopeNotes":"不引入 SystemRDL 编译器，不限定生成器。","blockedBy":["S3","S6"],"techGuidance":"backdoor 仅 VCS；frontdoor 走总线 agent 的 sequencer。"},
     {"id":"S3c","title":"协议 VIP 导入与加载","covers":[3],"tasks":["hdl/vip/<name>/ 目录与 components.yaml kind: vip 登记格式","dv.toml [components].load 后 filelist 自动挂接","VIP 版本锁定进 dv.lock","一条协议 VIP 的接入示例（env 例化 + dvstack_vip_adapter）"],"executionFit":"fits-one-run","demoBoundary":"dv init 仓库 load 一个 VIP 后 dv build 可编译，monitor 事务经 adapter 进 scoreboard","scopeNotes":"只约束接入方式，不规定 VIP 内部结构。","blockedBy":["S1","S6"],"techGuidance":"三方 agent cfg 用显式句柄；tx 类型不同时经 adapter convert() 进 scoreboard。"},
     {"id":"S4","title":"RTL 导入契约与 wrapper 模板","covers":[1,3],"tasks":["design 仓库契约骨架（filelists/<repo>.dv.f + 可选 deps.yaml）与递归导入规则","dv lint filelist 三条规则（相对路径/无外部 -f 与 -pvalue/define 冲突检查）","<dut>_wrap.sv / <dut>_if.sv / bind 模板与示例","design→dv 接入指南"],"executionFit":"fits-one-run","demoBoundary":"一个示例 design 仓库通过 dv lint filelist；wrapper 模板渲染后可编译","scopeNotes":"不做 Chisel 对接；不规定 design 内部目录/lint/cdc。","blockedBy":["S1"],"techGuidance":"RTL 以 design 仓库契约导入 .dv/designs/，define 允许在 design filelist；平铺端口 wrapper 由用户按模板写。"},
     {"id":"S5","title":"C/SystemC 辅助 case 集成（DPI-C golden + 自检查 C 测试）","covers":[4],"tasks":["DPI-C import/export 模板与编译挂接","C golden model 骨架（供 scoreboard 比对）","自检查 C 测试框架（经状态寄存器回报 pass/fail）","SystemC/TLM 可选桥接说明（性能建模用，不做签核）","提供一个 C golden + 一个自检查 C case 示例"],"executionFit":"fits-one-run","demoBoundary":"C golden 经 DPI 挂到 scoreboard；一个自检查 C case 可跑并回报 pass/fail","scopeNotes":"辅助 case 机制，单一关注点。","blockedBy":["S3"],"techGuidance":"C 测试保持可复用到 FPGA/硅后（调研报告 [37]）；gem5↔RTL 无维护中直连桥，SystemC 仅性能建模 [38]。"},

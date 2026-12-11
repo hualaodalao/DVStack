@@ -83,6 +83,14 @@ def test_files(root: Path, dut: str) -> list[Path]:
     return out
 
 
+def ral_files(root: Path) -> list[Path]:
+    """外部工具生成的 UVM 寄存器模型：ral/*.sv，按文件名排序。"""
+    d = root / "ral"
+    if not d.is_dir():
+        return []
+    return sorted(p.resolve() for p in d.glob("*.sv"))
+
+
 def component_filelists(root: Path, lock: dict) -> list[Path]:
     out = []
     for c in lock.get("component", []) or []:
@@ -126,6 +134,13 @@ def build_filelist(root: Path, lock: dict, dut: str, tb_cfg: dict, backend) -> t
         l, f = rewrite_filelist(fl, base)
         lines += l
         files += f
+
+    rals = ral_files(root)
+    if rals:
+        section("ral")
+        for p in rals:
+            lines.append(str(p))
+            files.append(str(p))
 
     tb_fl = root / "tb" / dut / f"{dut}_tb.f"
     if not tb_fl.is_file():

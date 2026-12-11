@@ -33,6 +33,8 @@ class VerilatorBackend(Backend):
     wave_tool = "surfer"
     coverage_supported = True
     c_supported = True
+    # 固定 +define+UVM_NO_DPI，uvm_hdl 只有 fatal stub
+    hdl_backdoor_supported = False
 
     def uvm_lines(self, root: Path, lock: dict) -> list[str]:
         uvm = lock.get("uvm")

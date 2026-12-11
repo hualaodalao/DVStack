@@ -66,6 +66,24 @@ class FilelistTest(unittest.TestCase):
         self.assertEqual(len(errs), 1)
         self.assertIn("define W", errs[0])
 
+    def test_ral_section_between_design_and_tb(self):
+        ral = self.root / "ral"
+        ral.mkdir()
+        (ral / "b_ral_pkg.sv").write_text("package b_ral_pkg; endpackage\n")
+        (ral / "a_ral_pkg.sv").write_text("package a_ral_pkg; endpackage\n")
+        lines, files = self.build()
+        text = "\n".join(lines)
+        self.assertLess(text.index("# design demo"), text.index("# ral"))
+        self.assertLess(text.index("# ral"), text.index("# tb"))
+        ral_lines = [ln for ln in lines if ln.endswith("_ral_pkg.sv")]
+        self.assertEqual([Path(ln).name for ln in ral_lines], ["a_ral_pkg.sv", "b_ral_pkg.sv"])
+        for ln in ral_lines:
+            self.assertIn(ln, files)
+
+    def test_no_ral_dir_no_section(self):
+        lines, _ = self.build()
+        self.assertFalse(any(ln == "# ral" for ln in lines))
+
 
 if __name__ == "__main__":
     unittest.main()

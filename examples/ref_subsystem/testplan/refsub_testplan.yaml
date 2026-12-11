@@ -101,3 +101,15 @@ features:
         coverage: []
         configs: all
         status: passing
+  - id: F5
+    name: 寄存器模型
+    desc: 外部工具生成的 uvm_reg 模型经 frontdoor 走 APB3，镜像值与总线响应一致
+    testpoints:
+      - id: TP-refsub-05.01
+        desc: RAL frontdoor 读写 SCRATCH / ID / STATUS / CTRL / MAX_LEN，只读写必须报 UVM_NOT_OK
+        priority: P0
+        method: [dir]
+        cases: [refsub_tp05_01_dir_01]
+        coverage: []
+        configs: all
+        status: passing

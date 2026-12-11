@@ -11,6 +11,8 @@ class Backend:
     wave_tool = "surfer"
     coverage_supported = False
     c_supported = False
+    # uvm_reg 的 HDL backdoor 走 uvm_hdl（DPI）；不支持时 dv build 会加 +define+DVSTACK_NO_HDL_BACKDOOR
+    hdl_backdoor_supported = False
 
     def __init__(self, toolchain: dict):
         self.toolchain = toolchain

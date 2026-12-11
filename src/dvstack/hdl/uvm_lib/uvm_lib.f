@@ -5,6 +5,7 @@
 +incdir+scoreboard
 +incdir+coverage
 +incdir+vip
++incdir+ral
 +incdir+c
 clk_rst/dvstack_clk_rst_if.sv
 dvstack_pkg.sv

@@ -3,6 +3,7 @@ package refsub_pkg;
   import uvm_pkg::*;
   `include "uvm_macros.svh"
   import dvstack_pkg::*;
+  import refsub_ral_pkg::*;
 
   // C golden（c_cases/refsub/golden/refsub_golden.c）：配置寄存器语义的第二份真源
   import "DPI-C" function void refsub_model_write(input int unsigned addr, input int unsigned data);
@@ -215,6 +216,10 @@ package refsub_pkg;
       vif.pwdata  <= t.data;
       @(negedge vif.clk);
       vif.penable <= 1'b1;
+      // 响应写回 req：RAL frontdoor（provides_responses=0）在 access 握手后读同一个 item
+      @(posedge vif.clk);
+      t.rdata  = vif.prdata;
+      t.slverr = vif.pslverr;
       @(negedge vif.clk);
       vif.psel    <= 1'b0;
       vif.penable <= 1'b0;
@@ -265,6 +270,54 @@ package refsub_pkg;
       refsub_apb_driver d = refsub_apb_driver::type_id::create("apb_drv", this);
       d.vif = vif;
       return d;
+    endfunction
+  endclass
+
+  // ---------------- 寄存器模型 ----------------
+  class refsub_apb_reg_adapter extends dvstack_reg_adapter_base #(refsub_apb_txn);
+    `uvm_object_utils(refsub_apb_reg_adapter)
+
+    function new(string name = "apb_reg_adapter");
+      super.new(name);
+    endfunction
+
+    virtual function refsub_apb_txn create_txn(const ref uvm_reg_bus_op rw);
+      refsub_apb_txn t = refsub_apb_txn::type_id::create("ral_txn");
+      t.write = (rw.kind == UVM_WRITE);
+      t.addr  = rw.addr[7:0];
+      t.data  = rw.data[31:0];
+      return t;
+    endfunction
+
+    virtual function void fill_op(refsub_apb_txn txn, ref uvm_reg_bus_op rw);
+      if (rw.kind == UVM_READ) rw.data = {32'h0, txn.rdata};
+      // APB 只读/未映射访问回 PSLVERR，寄存器模型按总线错误处理
+      rw.status = txn.slverr ? UVM_NOT_OK : UVM_IS_OK;
+    endfunction
+  endclass
+
+  class refsub_ral extends dvstack_ral_base;
+    `uvm_component_utils(refsub_ral)
+    refsub_apb_agent apb_agt;                    // 由 env 在创建后直接赋值
+
+    function new(string name = "ral", uvm_component parent = null);
+      super.new(name, parent);
+    endfunction
+
+    virtual function uvm_reg_block create_model();
+      refsub_regs m = new("refsub_regs");
+      m.build();
+      set_map_endianness(m, UVM_LITTLE_ENDIAN);
+      return m;
+    endfunction
+
+    virtual function uvm_reg_adapter create_adapter();
+      return refsub_apb_reg_adapter::type_id::create("apb_reg_adapter");
+    endfunction
+
+    virtual function uvm_sequencer_base get_sequencer();
+      if (apb_agt == null) `uvm_fatal("REFSUB", "ral.apb_agt is not assigned by env")
+      return apb_agt.sqr;
     endfunction
   endclass
 
@@ -827,6 +880,7 @@ package refsub_pkg;
   class refsub_env extends dvstack_base_env;
     `uvm_component_utils(refsub_env)
     refsub_apb_agent      apb_agt;
+    refsub_ral            ral;
     refsub_apb_scoreboard apb_sb;
     refsub_apb_coverage   apb_cov;
     refsub_c_bridge       cbridge;
@@ -859,6 +913,10 @@ package refsub_pkg;
       apb_agt = refsub_apb_agent::type_id::create("apb_agt", this);
       apb_agt.vif   = apb_vif;
       apb_agt.model = model;
+      if (cfg.is_active) begin
+        ral = refsub_ral::type_id::create("ral", this);
+        ral.apb_agt = apb_agt;
+      end
       apb_sb  = refsub_apb_scoreboard::type_id::create("apb_sb", this);
       apb_sb.model = model;
       apb_cov = refsub_apb_coverage::type_id::create("apb_cov", this);

@@ -69,6 +69,7 @@ def lint_structure(root: Path, dut: str, duts: list[str]) -> tuple[list[str], li
     errors: list[str] = []
     warnings: list[str] = []
     files = user_files(root, dut)
+    ral_pkgs = {p.stem for p in (root / "ral").glob("*.sv")}
     bases: dict[str, str] = {}
     for path in files:
         for name, base in CLASS_RE.findall(strip_comments(path.read_text())):
@@ -109,7 +110,8 @@ def lint_structure(root: Path, dut: str, duts: list[str]) -> tuple[list[str], li
                 line = code[: m.start()].count("\n") + 1
                 errors.append(f"{rel}:{line}: config_db scope must be exact (no wildcard)")
         for m in re.finditer(r"\bimport\s+(\w+)_pkg::\*", code):
-            if m.group(1) not in duts and m.group(1) not in FRAMEWORK_PKGS:
+            if (m.group(1) not in duts and m.group(1) not in FRAMEWORK_PKGS
+                    and f"{m.group(1)}_pkg" not in ral_pkgs):
                 warnings.append(f"{rel}: imports {m.group(1)}_pkg which is not in dv.toml duts")
     return errors, warnings
 

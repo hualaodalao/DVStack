@@ -128,6 +128,20 @@ class BuildTest(unittest.TestCase):
             build(self.root, self.project, "demo", "cfg_a")
         self.assertIn("define SIM", str(ctx.exception))
 
+    def test_no_hdl_backdoor_define_by_backend(self):
+        build(self.root, self.project, "demo", "default")
+        text = (self.root / "build" / "demo" / "default" / "files.f").read_text()
+        self.assertIn("+define+DVSTACK_NO_HDL_BACKDOOR", text)
+
+        class BackdoorBackend(FakeBackend):
+            hdl_backdoor_supported = True
+
+        backends_mod.BACKENDS["fake"] = BackdoorBackend
+        self.addCleanup(backends_mod.BACKENDS.__setitem__, "fake", FakeBackend)
+        build(self.root, self.project, "demo", "default")
+        text = (self.root / "build" / "demo" / "default" / "files.f").read_text()
+        self.assertNotIn("+define+DVSTACK_NO_HDL_BACKDOOR", text)
+
 
 class BackendCmdTest(unittest.TestCase):
     def test_verilator_commands(self):

@@ -17,6 +17,8 @@
 | `dvstack_scoreboard_base #(T)` | `exp_imp`/`act_imp`、期望队列、in-order 比对、mismatch 计数 | `compare(exp, act)` `item_str(T)` |
 | `dvstack_coverage_base #(T)` | `uvm_subscriber` 接口 | `sample(T)` |
 | `dvstack_vip_adapter #(VIP_TXN, DV_TXN)` | 三方 tx → `ap` | `convert(VIP_TXN)` |
+| `dvstack_ral_base` | build：建模型/adapter、`lock_model`、`reset`；connect：`set_sequencer`、`set_auto_predict(1)`、backdoor 分支；工具 `set_map_endianness(blk, endian, byte_addressing=1)` | `create_model()` `create_adapter()` `get_sequencer()` `get_hdl_path_root()` `apply_mapping()` |
+| `dvstack_reg_adapter_base #(BUS_TXN)` | `provides_responses=0`、`reg2bus`/`bus2reg` 与类型检查 | `create_txn(rw)` `fill_op(txn, rw)` |
 
 ## hook 签名
 
@@ -93,6 +95,13 @@ report_phase         STATUS = (UVM_ERROR+FATAL == 0 && dvstack_metrics::mismatch
 - env 的 `create_components()` 直接例化三方 agent，其 cfg 用显式句柄赋值；active/passive 由三方 cfg 字段决定。
 - 三方 tx 类型与 scoreboard 的 `T` 不同时，用 `dvstack_vip_adapter #(VIP_TXN, DV_TXN)`：实现 `convert()`，把 `vip_mon.ap` 接到 adapter，`adapter.ap` 接到 `sb.act_imp`。
 
+## 接入寄存器模型（`ral/`）
+
+- 模型由外部工具生成，`dv` 只读 `ral/*.sv`（按文件名排序，编在 design 之后、tb 之前）；`.rdl` 等描述文件不参与编译。
+- `<dut>_ral extends dvstack_ral_base`：实现 `create_model()`（new + `build()`，必要时 `set_map_endianness()`）、`create_adapter()`、`get_sequencer()`（一般是总线 agent 的 `sqr`）；env 只在 `cfg.is_active` 时创建它。
+- adapter 用 `dvstack_reg_adapter_base #(BUS_TXN)`：`provides_responses=0`，所以**总线 driver 必须在 `drive_item(req)` 里把响应写回 `req`**；不要关 sequencer 的 auto item recording（frontdoor 会挂在 `end` event 上）。
+- backdoor 走 `uvm_hdl_*`（DPI）：`dv build` 在后端不支持时加 `+define+DVSTACK_NO_HDL_BACKDOOR`，此时 `backdoor=1` 直接 fatal。详见 `docs/ral_guide.md`。
+
 ## filelist
 
-`uvm_lib.f` 路径相对 `hdl/uvm_lib/`；`dv build` 生成带绝对路径的合并 filelist `build/<dut>/<cfg>/files.f`，顺序固定：uvm_pkg → uvm_lib → components → design → `<dut>_tb.f` → tests → 波形 bind 模块 → 退出 bind 模块（仅 Verilator）。
+`uvm_lib.f` 路径相对 `hdl/uvm_lib/`；`dv build` 生成带绝对路径的合并 filelist `build/<dut>/<cfg>/files.f`，顺序固定：uvm_pkg → uvm_lib → components → design → ral → `<dut>_tb.f` → tests → 波形 bind 模块 → 退出 bind 模块（仅 Verilator）。

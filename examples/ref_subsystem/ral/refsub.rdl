@@ -1,0 +1,40 @@
+// refsub 寄存器描述：外部寄存器工具的输入，生成 ral/refsub_ral_pkg.sv。
+// dv 只读入 ral/*.sv，不编译本文件。
+addrmap refsub_regs {
+    name = "refsub APB register map";
+    default regwidth = 32;
+    default accesswidth = 32;
+
+    reg {
+        name = "ID";
+        field { sw = r; hw = r; reset = 32'h5245_4653; } value[31:0];
+    } ID @ 0x00;
+
+    reg {
+        name = "SCRATCH";
+        field { sw = rw; hw = r; reset = 32'h0; } value[31:0];
+    } SCRATCH @ 0x04;
+
+    // 读时快照：各域由 DUT 驱动，标 hw=w 让生成的 field 带 volatile
+    reg {
+        name = "STATUS";
+        field { sw = r; hw = w; } empty[0:0];
+        field { sw = r; hw = w; } full[1:1];
+        field { sw = r; hw = w; } rsvd0[7:2];
+        field { sw = r; hw = w; } count[15:8];
+        field { sw = r; hw = w; } rsvd1[31:16];
+    } STATUS @ 0x08;
+
+    // flush 写 1 后下一拍自清、读回的是脉冲本身：标 hw=w 避免读回与镜像值误报
+    reg {
+        name = "CTRL";
+        field { sw = rw; hw = w; reset = 32'h0; } flush[0:0];
+        field { sw = rw; hw = r; reset = 32'h0; } rsvd[31:1];
+    } CTRL @ 0x0C;
+
+    // 值来自 DUT 参数而非复位值：标 hw=w，不在模型里写死
+    reg {
+        name = "MAX_LEN";
+        field { sw = r; hw = w; reset = 32'h8; } value[7:0];
+    } MAX_LEN @ 0x10;
+};
