@@ -50,7 +50,7 @@ testplan → testcase → testbench → regression → coverage → formal → r
 
 ## 3. 仓库模型（两层，详见 `docs/framework_spec.md`）
 
-**framework（本仓库，pip wheel）**：流程与约束，不含 DUT/RTL。`src/dvstack/` 含 `cli.py`/`init.py`、`toolchain.yaml`、`components.yaml`、`hdl/{uvm_lib,vip,rtl_wrap}/`、`templates/{project,design}/`；根目录只放 `docs/`、`tests/`、`.agent/`（skills/ 待 story 认领）。
+**framework（本仓库，pip wheel）**：流程与约束，不含 DUT/RTL。`src/dvstack/` 含 `cli.py`/`init.py`、`toolchain.yaml`、`components.yaml`、`hdl/{uvm_lib,vip,rtl_wrap}/`、`templates/{project,design}/`；根目录只放 `docs/`、`skills/`、`tests/`、`.agent/`（skills/ 已落地：S13）。
 
 **user repo（`dv init` 生成）**：验证执行。
 
@@ -94,6 +94,7 @@ testplan → testcase → testbench → regression → coverage → formal → r
 | S10 | 参数化参考 subsystem 环境 ✅ | S3,S4,S5,S6,S7,S8 | 8,2,3,5,6 |
 | S11 | SoC 级复用集成 ✅ | S10,S5 | 8,4 |
 | S12 | Review 与 signoff 门禁流程 ✅ | S8,S9,S7,S2 | 9,10,6 |
+| S13 | Agent skills（`skills/`）✅ | S1,S2,S3,S5,S6,S7,S8,S9,S11,S12 | 1,2 |
 
 ```mermaid
 flowchart TD
@@ -292,6 +293,14 @@ flowchart TD
 - **依赖**：S8, S9, S7, S2。
 - **as-built**：`src/dvstack/gate/`（settings / checks / runner / result / report）+ `dv gate [--dut --tier --regress --formal --coverage --list]`；纯检查器，只读已有产物不重跑；判定比三个 run 的顶层 verdict 更严（P0/P1 testpoint 至少一个 ok job、P0/P1 coverage 条目全命中、formal case 必须都在 run 里、`bounded_pass`/`unknown` 需显式 `expect` 或 waiver）；formal summary 加性新增 `expect_explicit`；`signoff/<dut>.yaml` 管 `tier`/`gates`/`waivers`；`dv init` 渲染 `signoff/README.md`，`gitignore.tmpl` 补 `formal/results/` 与 `signoff/results/`；手册 `docs/gate_guide.md`；计划 `.agent/plan-s12-gate.md`（as-built，含偏差表）。
 
+### S13 Agent skills（`skills/`）✅
+- **目标**：让 coding agent 在 user repo 里不读 framework 源码也能按约束干活——跑对命令、写对 tb/case、写对 testplan、失败时能定位根因。
+- **任务**：① `skills/README.md`（索引、安装、硬约束与执法者对照表、术语对照）；② `dvstack-flow`；③ `dvstack-tb`；④ `dvstack-testplan`；⑤ `dvstack-debug` + 只读波形探针；⑥ 机械校验单测；⑦ 文档同步。
+- **验收边界**：skill 文本全英文、引用与命令名可机械校验、内容与实际行为一致（走查）。**已验证**：`tests/test_skills.py` 8 项 + `tests/test_wave_probe.py` 17 项全绿，全量单测 303 项全绿；`examples/soc_minimal` 走查 `dv lint` / `dv lint filelist` / `dv testplan check` 全 OK、`dv regress` 3/3 ok；负向 case `socdemo_tp02_02_c_01` FAIL 退出码 1、`mismatches=8`，用探针在 t=1085 取到冲突写 `addr=0x040 wdata=0xe0000000`（checker 在 t=1095 报错）。
+- **技术要点**：4 个 skill 按触发条件分（跑命令 / 写 HDL / 定计划 / 查失败），flow 与 debug 边界互不重叠；内容派生 docs 并标来源，不搬全文；debug 只定位不改代码（改 tb 转 `dvstack-tb`，改 RTL 另走 plan 审批）；波形探针只读，FSDB 走 `fsdb2vcd` 按需转换而非自解析私有格式，FST/GHW 需可选 `pywellen`（未实现，明确报缺依赖）。
+- **依赖**：S1, S2, S3, S5, S6, S7, S8, S9, S11, S12（派生既有手册与已验证行为，不改 framework 代码）。
+- **as-built**：根目录 `skills/`（不随 wheel），4 个 skill 各含 `SKILL.md` + `references/`（共 15 个 reference），`dvstack-debug/scripts/wave_probe.py`；新增 `tests/test_skills.py`、`tests/test_wave_probe.py`；spec §1/§2/§11 与 CONTEXT 同步。实测坑三条：`dv run --wave` **间歇性**启动即 SIGABRT（带波形 6/20 崩、不带 0/6；抬栈软上限到 64 MB 无效，崩溃报告统一签名 `malloc_zone_error` / `free_list_checksum_botch` 落在 `uvm_coreservice_t::get`，属上游 Verilator 5.050 堆破坏，那条栈告警是幌子——曾误判为栈不足并改过 `flow/run.py`，取证后完全撤销，framework 零 diff）、VCD 头 `1ps` 但时间戳与 UVM ns 时刻同尺度、向量名带位宽后缀。未做项：FST/GHW 的 pywellen 直读、FsdbReader 直读 backend（服务器上落地）、`dv skills install` 子命令、`--wave` 崩溃的根治（升级 Verilator 或缩小 dump 层次，需另立计划）。计划 `.agent/plan-s13-skills.md`（含 as-built 与偏差）。
+
 ---
 
 ## 7. 执行顺序与里程碑
@@ -303,9 +312,9 @@ flowchart TD
 | M3 流程与 formal | S5, S6, S7, S9 | C 辅助 + build/run + 回归 + formal |
 | M4 覆盖率签核 | S8 | UCIS 合并 + testplan 关联 + 阈值 |
 | M5 复用样板 | S10 | 参数化 subsystem 全链路跑通 |
-| M6 SoC 与门禁 | S11, S12 | SoC 模板 + review/signoff gate |
+| M6 SoC 与门禁 | S11, S12, S13 | SoC 模板 + review/signoff gate + agent skills |
 
-拓扑序：S1 → S2/S3/S4/S3c → S5/S9/S6 → S3b → S7 → S8 → S10 → S11/S12。
+拓扑序：S1 → S2/S3/S4/S3c → S5/S9/S6 → S3b → S7 → S8 → S10 → S11/S12 → S13。
 
 ---
 
@@ -330,7 +339,8 @@ flowchart TD
     {"id":"S9","title":"Formal 流程集成（property 库 + 开源/商业 flow）","covers":[7],"tasks":["property 模板（immediate assertion + SVA）","SymbiYosys .sby 配置与运行脚本","商业 FPV（JasperGold/VC Formal）挂接说明","连接性/死锁/仲裁公平性 property 示例","formal 结果（proof/CEX）汇入回归报告"],"executionFit":"fits-one-run","demoBoundary":"一个连接性/死锁 property 经 formal 流程跑出 proof 或 CEX","scopeNotes":"formal 流程层，单一关注点。","blockedBy":["S4"],"techGuidance":"开源 SymbiYosys 完整并发 SVA 需商业 Tabby CAD（含 Verific），纯开源主要 immediate assertion（调研报告 [29]）；数据通路单 PE formal + 阵列仿真 [30][32]。"},
     {"id":"S10","title":"参数化参考 subsystem 环境（全链路复用样板）","covers":[8,2,3,5,6],"tasks":["参数化行为级 DUT 模型（AXI/TileLink + 寄存器，不绑定真实 RTL）","参考 testplan + 用 uvm_lib/vip 搭 env","directed + constrained-random + C case 样例","经 flow/regress 跑通并产出覆盖率","编写复用指南（如何换 DUT 接口复制此环境）"],"executionFit":"fits-one-run","demoBoundary":"参考 subsystem 端到端跑通 testplan→case→regression→coverage，作为复用样板","scopeNotes":"一个完整但参数化的样板环境，边界清晰。","blockedBy":["S3","S4","S5","S6","S7","S8"],"techGuidance":"用行为级 DUT 而非真实 RTL，避免触碰 workerbee/foragerbee RTL；演示分层混合（UVM 收敛 + C golden + formal 连接性）。"},
     {"id":"S11","title":"SoC 级复用集成（被动 agent + 软件驱动场景）","covers":[8,4],"tasks":["SoC env 模板（被动 UVM monitor + 自检查 C 测试双轨）","中断/DMA 描述符链/多主一致性场景模板","软件驱动测试 harness 复用（C 测试可上 FPGA/硅后）","SoC 级 testplan 模板与 scoreboard 联合检查"],"executionFit":"fits-one-run","demoBoundary":"SoC 模板能跑一个自检查 C 场景（中断/DMA）+ 被动 monitor 联合检查","scopeNotes":"SoC 集成层，复用 S10/S5 机制。","blockedBy":["S10","S5"],"techGuidance":"按接口而非按测试决定软件或 SV 序列归属；纯 BFM 回放会掩盖编译软件 bug（调研报告 [37]）；RISC-V 核可接 riscv-dv+Spike lockstep [33][36]。"},
-    {"id":"S12","title":"Review 与 signoff 门禁流程","covers":[9,10,6],"tasks":["testplan review 与 env/code review 流程（复用 S2 checklist）","signoff gate 脚本（覆盖率阈值 + 回归全过 + formal 闭合 + review 完成）","waiver/豁免流程与记录","signoff 报告模板","门禁接入 CI（未达标阻断签核）"],"executionFit":"fits-one-run","demoBoundary":"signoff gate 脚本检查覆盖率/回归/formal/review 四项并产出签核报告","scopeNotes":"流程门禁层，聚合前序产物。","blockedBy":["S8","S9","S7","S2"],"techGuidance":"四项门禁对应调研报告分层签核；waiver 需可追溯，避免覆盖率缺口被静默忽略。"}
+    {"id":"S12","title":"Review 与 signoff 门禁流程","covers":[9,10,6],"tasks":["testplan review 与 env/code review 流程（复用 S2 checklist）","signoff gate 脚本（覆盖率阈值 + 回归全过 + formal 闭合 + review 完成）","waiver/豁免流程与记录","signoff 报告模板","门禁接入 CI（未达标阻断签核）"],"executionFit":"fits-one-run","demoBoundary":"signoff gate 脚本检查覆盖率/回归/formal/review 四项并产出签核报告","scopeNotes":"流程门禁层，聚合前序产物。","blockedBy":["S8","S9","S7","S2"],"techGuidance":"四项门禁对应调研报告分层签核；waiver 需可追溯，避免覆盖率缺口被静默忽略。"},
+    {"id":"S13","title":"Agent skills（skills/，含只读波形探针）","covers":[1,2],"tasks":["skills/README.md：索引、安装方式、硬约束与执法者对照表、术语对照","dvstack-flow：11 个子命令、产物路径、退出码、工具/配置/编译期排错","dvstack-tb：hook-only 铁律、hook 签名、Verilator 限制、VIP/RAL/C 桥/SoC 接入","dvstack-testplan：ID 契约、testlist schema、登记流程、七类评审","dvstack-debug：log→波形→RTL 定位流程 + scripts/wave_probe.py 只读探针","tests/test_skills.py 与 tests/test_wave_probe.py 机械校验","spec/CONTEXT/主计划同步"],"executionFit":"fits-one-run","demoBoundary":"skill 文本全英文且引用/命令名可机械校验；在 examples/soc_minimal 走查命令与 debug 定位流程，负向 case 的冲突地址能从波形取出","scopeNotes":"只加 skills/ 与两个测试文件，不改 framework 代码与已验证行为；不随 wheel 打包；不新增 dv 子命令。","blockedBy":["S1","S2","S3","S5","S6","S7","S8","S9","S11","S12"],"techGuidance":"内容派生 docs 并标来源，不搬全文；flow 管命令/编译/产物，debug 管运行期失败定位且只定位不改代码；FSDB 经 fsdb2vcd 按需转换（不自解析私有格式），FST/GHW 需可选 pywellen；探针只读，中间文件只写临时目录。"}
   ]
 }
 ```

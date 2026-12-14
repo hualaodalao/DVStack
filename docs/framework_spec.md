@@ -17,7 +17,7 @@
 | 流程 | `src/dvstack/`：init / sync / lint / build / run / regress / coverage / gate | `Makefile` 薄封装转调 `dv` |
 | testcase / testplan / c_cases | 提供 schema、ID 方案、检查 | `tests/` `testplan/` `c_cases/` `regress/testlists/` 全部用户编写 |
 | 追溯链 | 提供 ID 规则与 lint | testplan ID → case → coverage 由用户仓库承载 |
-| skills / docs | `skills/` `docs/` | 无 |
+| skills / docs | `skills/`（4 个 agent skill，英文，不随 wheel 打包）、`docs/`（中文手册） | 无 |
 
 原则：framework 是流程与约束，不含任何 DUT 信息；user repo 不拷贝 framework 内容，通过 `dv.toml` 钉版本。
 
@@ -25,7 +25,7 @@
 
 ## 2. framework 仓库目录
 
-所有随包内容在 `src/dvstack/` 内（HDL/模板/YAML 作为 package data 随 wheel 安装，用 `importlib.resources` 定位）；根目录只放 docs、tests、.agent。
+所有随包内容在 `src/dvstack/` 内（HDL/模板/YAML 作为 package data 随 wheel 安装，用 `importlib.resources` 定位）；根目录只放 docs、skills、tests、.agent。
 
 ```
 DvStack/
@@ -33,6 +33,7 @@ DvStack/
 ├── Makefile                    # install / test / package
 ├── docs/framework_spec.md      # 本 spec
 ├── docs/methodology.md  testcase_guide.md  review_checklist.md  formal_guide.md  coverage_guide.md  gate_guide.md  c_case_guide.md  ral_guide.md  vip_guide.md  soc_guide.md
+├── skills/                     # agent skills（S13，英文，不随 wheel）：README.md + dvstack-{flow,tb,testplan,debug}/{SKILL.md,references/}；debug 附只读 scripts/wave_probe.py
 ├── tests/                      # framework 自测（unittest）
 ├── examples/minimal/           # 骨架最小可运行示例（不随 wheel 打包；S6 flow 的首个验证对象）
 ├── examples/ref_subsystem/     # 参考 subsystem：APB3 配置 + AXI4 数据双通道、并发、C 辅助 case、formal、coverage、gate 全链路（S10）
@@ -62,7 +63,7 @@ DvStack/
         └── testcase/           # dir/rand/c/formal case 骨架（只实现 hook）
 ```
 
-档位：目录与打包 **已实现**（S1）；`dv --version` / `dv init` **已验证**（干净 venv 装 wheel 后生成 demo）；`hdl/uvm_lib` 骨架 **已实现并在 Verilator 上验证**（S3，`examples/minimal` PASS/FAIL 路径）；`flow/`（sync/lint/build/run/wave）**已实现并在 Verilator 上验证**（S6；VCS backend 命令已实现但**未验证**）；`regress/`（testlist 展开 + 并行调度 + 结果库 + triage）**已实现并在 Verilator 上验证**（S7；VCS 未验证）；`rtl_wrap`（wrapper/bind 模板 + 示例 + 接入指南）**已实现并在 Verilator 上验证**（S4；VCS 未验证）；`coverage/`（dat 解析合并 + scope + testplan 对账 + 阈值 + 报告）**已实现并在 Verilator 上验证**（S8；VCS 未实现，按后端契约报"未实现"）；`gate/`（四项门禁 + waiver + 签核报告）**已实现并在 Verilator 上验证**（S12，纯读已有产物，不依赖仿真器）；C 辅助 case（`hdl/c/` 平台层 + `uvm_lib/c/` 桥 + `flow/csrc.py` + `dv lint` C1–C6）**已实现并在 Verilator 上验证**（S5；VCS 未验证；平台层用 pthread，Windows/MSVC 不支持）；寄存器模型接入（`uvm_lib/ral/` 两个基类 + `files.f` 的 `ral` 段 + backdoor 后端契约）**已实现并在 Verilator 上验证**（S3b，§17；VCS 未验证）；参考示例 `examples/ref_subsystem/` **已实现并在 Verilator 上验证**（S10：APB3 + AXI4 双通道、并发 outstanding / 多 ID / 乱序、C 辅助 case、3 条 formal、coverage、gate 全链路；S3b 补 RAL case 后 smoke 回归 12 job、gate PASS 零 waiver）；协议 VIP（`hdl/vip/{apb,axi}` + `components.yaml` 的 `kind: vip` 登记 + `dv lint` 放行已加载组件包 + 组件 filelist 检查）**已实现并在 Verilator 上验证**（S3c，§18；VCS 未验证），示例 `examples/vip_minimal/`（一个 DUT 上 APB3 master、AXI4 master、AXI4 slave 三个 VIP 角色）**已实现并在 Verilator 上验证**（4 个 case 全 PASS、smoke 回归 6 job 全 ok）；SoC 级复用（`uvm_lib/checker/dvstack_checker_base.sv` + `c_cases/_shared/` 约定 + lint C7）**已实现并在 Verilator 上验证**（S11，§19），示例 `examples/soc_minimal/`（软件驱动 + 被动观测 + 联合检查）**已实现并在 Verilator 上验证**（3 个正向 case 全 PASS、负向 case FAIL 退出码 1、smoke 回归 3 job 全 ok）；skills/ 待 story 认领后创建。
+档位：目录与打包 **已实现**（S1）；`dv --version` / `dv init` **已验证**（干净 venv 装 wheel 后生成 demo）；`hdl/uvm_lib` 骨架 **已实现并在 Verilator 上验证**（S3，`examples/minimal` PASS/FAIL 路径）；`flow/`（sync/lint/build/run/wave）**已实现并在 Verilator 上验证**（S6；VCS backend 命令已实现但**未验证**）；`regress/`（testlist 展开 + 并行调度 + 结果库 + triage）**已实现并在 Verilator 上验证**（S7；VCS 未验证）；`rtl_wrap`（wrapper/bind 模板 + 示例 + 接入指南）**已实现并在 Verilator 上验证**（S4；VCS 未验证）；`coverage/`（dat 解析合并 + scope + testplan 对账 + 阈值 + 报告）**已实现并在 Verilator 上验证**（S8；VCS 未实现，按后端契约报"未实现"）；`gate/`（四项门禁 + waiver + 签核报告）**已实现并在 Verilator 上验证**（S12，纯读已有产物，不依赖仿真器）；C 辅助 case（`hdl/c/` 平台层 + `uvm_lib/c/` 桥 + `flow/csrc.py` + `dv lint` C1–C6）**已实现并在 Verilator 上验证**（S5；VCS 未验证；平台层用 pthread，Windows/MSVC 不支持）；寄存器模型接入（`uvm_lib/ral/` 两个基类 + `files.f` 的 `ral` 段 + backdoor 后端契约）**已实现并在 Verilator 上验证**（S3b，§17；VCS 未验证）；参考示例 `examples/ref_subsystem/` **已实现并在 Verilator 上验证**（S10：APB3 + AXI4 双通道、并发 outstanding / 多 ID / 乱序、C 辅助 case、3 条 formal、coverage、gate 全链路；S3b 补 RAL case 后 smoke 回归 12 job、gate PASS 零 waiver）；协议 VIP（`hdl/vip/{apb,axi}` + `components.yaml` 的 `kind: vip` 登记 + `dv lint` 放行已加载组件包 + 组件 filelist 检查）**已实现并在 Verilator 上验证**（S3c，§18；VCS 未验证），示例 `examples/vip_minimal/`（一个 DUT 上 APB3 master、AXI4 master、AXI4 slave 三个 VIP 角色）**已实现并在 Verilator 上验证**（4 个 case 全 PASS、smoke 回归 6 job 全 ok）；SoC 级复用（`uvm_lib/checker/dvstack_checker_base.sv` + `c_cases/_shared/` 约定 + lint C7）**已实现并在 Verilator 上验证**（S11，§19），示例 `examples/soc_minimal/`（软件驱动 + 被动观测 + 联合检查）**已实现并在 Verilator 上验证**（3 个正向 case 全 PASS、负向 case FAIL 退出码 1、smoke 回归 3 job 全 ok）；skills/ **已实现并在本机验证**（S13）：4 个英文 agent skill（`dvstack-flow` / `dvstack-tb` / `dvstack-testplan` / `dvstack-debug`），各含 `SKILL.md` + `references/`；`dvstack-debug` 附只读波形探针 `scripts/wave_probe.py`（VCD 走 stdlib 流式解析，FSDB 经 Verdi `fsdb2vcd` 按需转换，FST/GHW 需可选 pywellen、尚未实现）；不随 wheel 打包，安装靠 symlink/copy 到 agent 的 skills 目录；`tests/test_skills.py` 机械校验 frontmatter/引用/命令名/环境中立/全英文，`tests/test_wave_probe.py` 用真实 VCD 与 fake converter 验证探针。
 
 ---
 
@@ -396,6 +397,7 @@ flow 产物（S6 as-built）：`build/<dut>/<cfg>/{files.f,build.log,obj_dir/,.b
 | 2026-12-11 | S3b | §2/§3/§6/§9 更新并新增 §17：dv 只读入外部工具生成的 uvm_reg 模型（不编译 SystemRDL、不进 toolchain）；`flow/filelist.py` 在 design 之后插入 `ral/*.sv` 段；`uvm_lib/ral/{dvstack_ral_base.sv,dvstack_reg_adapter_base.sv}`（装配流程 + `provides_responses=0` 适配器骨架 + `set_map_endianness()`）；后端契约 `hdl_backdoor_supported`（Verilator false → `+define+DVSTACK_NO_HDL_BACKDOOR`，backdoor 组件 connect_phase fatal）；`dv lint` 放行 `ral/*.sv` 的包名；`examples/ref_subsystem` 补 `ral/`、APB driver 响应写回、`refsub_ral` 与 `TP-refsub-05.01`（P0）；新增 `docs/ral_guide.md`；as-built：smoke 回归 12 job 全 ok、coverage PASS、formal 3/3 ok、`dv gate` PASS 零 waiver、单测 258 个全绿、backdoor 守卫负向验证为 fatal |
 | 2026-12-11 | S3c | §1/§2/§4.2/§4.3/§5.2/§6/§9/§17.4 更新并新增 §18：框架自带 `hdl/vip/apb`（APB3 master）与 `hdl/vip/axi`（AXI4 master 发激励 + slave 内存模型），只依赖 `uvm_pkg`；`components.yaml` 登记 `vip.apb`/`vip.axi`（`kind: vip`，filelist 为 package 内路径），`dv sync` 只登记不拉取、不记 sha256，`dv build` 在 uvm_lib 之后、design 之前生成 `# component <filelist 名>` 段；`dv lint` 放行 `dv.lock` 已加载组件目录下的 `*_pkg.sv`，`dv lint filelist` 增加组件 filelist 检查；新增自包含示例 `examples/vip_minimal`（4 个 case、smoke 回归 6 job）与 `docs/vip_guide.md`；as-built：示例 `dv lint` / `dv lint filelist` / `dv testplan check` 全 OK、4 个 case 全 PASS、`dv regress` 6/6 ok、单测 270 个全绿、ref_subsystem 未受影响 |
 | 2026-12-11 | S11 | §2/§3/§6/§16 更新并新增 §19：新增 `uvm_lib/checker/dvstack_checker_base.sv`（act-only 检查基类，进 `uvm_lib.f` 与 `dvstack_pkg.sv`）；新增 `c_cases/_shared/` 约定（`flow/csrc.py` 追加源/头/incdir，仅当 `c_cases/<dut>` 存在；`lint_c_cases` 新增 C7 禁止 `_shared` 定义 `_main` 入口）；新增自包含示例 `examples/soc_minimal`（dut `socdemo`：APB3 从口 + 双端口 SRAM + 描述符链 DMA + 中断，4 个 c case 含一条负向）与 `docs/soc_guide.md`；as-built：示例 `dv lint` / `dv lint filelist` / `dv testplan check` 全 OK、3 个正向 case 全 PASS（compared 117 / 73 / 175、mismatches 0、`c_status=1`）、负向 case FAIL 退出码 1（8 条写冲突）、`dv regress` 3/3 ok、单测 278 个全绿、ref_subsystem（12/12、coverage PASS、formal 3/3、gate PASS 零 waiver）与 vip_minimal（6/6）、minimal（5/5）未受影响 |
+| 2026-12-14 | S13 | §1/§2 更新：新增根目录 `skills/`（不随 wheel），4 个英文 agent skill —— `dvstack-flow`（命令面/产物/退出码/工具与编译期排错）、`dvstack-tb`（hook-only 铁律、hook 签名、Verilator 限制、VIP/RAL/C 桥/SoC 接入）、`dvstack-testplan`（ID 契约、testlist schema、登记流程、七类评审）、`dvstack-debug`（log→波形→RTL 定位流程，只定位不改代码）；`dvstack-debug/scripts/wave_probe.py` 只读探针：VCD stdlib 流式解析（`--list/--timescale/--at/--window/--edges` + `--scope/--signals/--filter`、事件上限），FSDB 经 `fsdb2vcd` 下推 `-s/-level/-bt/-et` 按需转换（`--cache` 复用、`--keep-converted` 保留、中间文件只写临时目录），FST/GHW 明确报缺 pywellen；新增 `tests/test_skills.py`（frontmatter/引用/仓库路径/`dv` 子命令/无机器路径/无密钥/正文全英文）与 `tests/test_wave_probe.py`（fixture + 仓库内真实 formal trace + fake converter）；as-built：两个测试文件 25 项全绿、全量单测 303 项全绿；`examples/soc_minimal` 走查 `dv lint` / `lint filelist` / `testplan check` 全 OK、`dv regress` 3/3 ok，负向 case FAIL 退出码 1（8 条写冲突），探针在 t=1085 取到 `addr=0x040 wdata=0xe0000000`（checker 在 t=1095 报错）；实测记录三条坑：`dv run --wave` **间歇性**启动即 SIGABRT（带波形 6/20 崩、不带 0/6；抬栈软上限到 64 MB 无效，崩溃报告统一签名 `malloc_zone_error` / `free_list_checksum_botch` 落在 `uvm_coreservice_t::get`，属上游 Verilator 5.050 堆破坏，那条栈告警是幌子）、Verilator VCD 头写 `1ps` 但时间戳数值与 UVM 日志 ns 时刻同尺度、向量信号名带位宽后缀；framework 代码零改动 |
 
 ---
 
